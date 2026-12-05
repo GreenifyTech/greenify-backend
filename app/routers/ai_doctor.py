@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.ratelimit import rate_limit
 from app.database import get_db
 from app.models.analytics_logs import DiagnosticLog
 from app.schemas.ai import DiagnoseRequest, DiagnoseResponse
@@ -9,7 +10,7 @@ from app.services.ai_service import diagnose_plant
 router = APIRouter(prefix="/api/ai", tags=["AI Plant Doctor"])
 
 
-@router.post("/diagnose", response_model=DiagnoseResponse)
+@router.post("/diagnose", response_model=DiagnoseResponse, dependencies=[Depends(rate_limit(20, 60))])
 def diagnose(payload: DiagnoseRequest, db: Session = Depends(get_db)):
     result = diagnose_plant(payload.symptoms)
     

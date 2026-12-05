@@ -13,3 +13,4 @@ logs/
 archive/
 *.db
 *.log*.db
+*.db

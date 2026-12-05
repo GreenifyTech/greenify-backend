@@ -8,12 +8,13 @@ from app.routers import admin, ai_doctor, auth, bouquet, cart, categories, diagn
 import app.models 
 
 
+import logging
+
+logger = logging.getLogger("greenify")
 try:
-    print("Base metadata tables:", Base.metadata.tables.keys())
     Base.metadata.create_all(bind=engine)
-    print("✅ Tables created successfully")
-except Exception as e:
-    print("❌ Error creating tables:", e)
+except Exception:
+    logger.exception("Database unavailable at startup: tables not created")
 
 app = FastAPI(
     title=settings.app_name,

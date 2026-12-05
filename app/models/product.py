@@ -15,7 +15,13 @@ class Product(Base):
         nullable=False,
     )
     name = Column(String(200), nullable=False)
+    name_ar = Column(String(200), nullable=True)
     description = Column(Text, nullable=True)
+    description_ar = Column(Text, nullable=True)
+    seller_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    search_text = Column(Text, nullable=True)
+    rating_avg = Column(Numeric(3, 2), nullable=False, server_default=text("0"))
+    rating_count = Column(Integer, nullable=False, server_default=text("0"))
     price = Column(Numeric(10, 2), nullable=False)
     discount_price = Column(Numeric(10, 2), nullable=True)
     stock = Column(
@@ -46,6 +52,8 @@ class Product(Base):
 
     category = relationship("Category", back_populates="products")
     cart_items = relationship("CartItem", back_populates="product")
+    seller = relationship("User", foreign_keys=[seller_id])
+    reviews = relationship("Review", back_populates="product", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("idx_products_name", "name"),

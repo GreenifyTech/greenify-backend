@@ -11,6 +11,7 @@ from .user_profile import UserProfile
 from .plant_knowledge import PlantKnowledge, DiseaseInfo
 from .analytics_logs import SearchLog, DiagnosticLog
 from .notification import Notification
+from .review import Review
 
 __all__ = [
     "AIConsultation",
@@ -29,4 +30,5 @@ __all__ = [
     "SearchLog",
     "DiagnosticLog",
     "Notification",
+    "Review",
 ]

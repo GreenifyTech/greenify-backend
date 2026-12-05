@@ -60,3 +60,10 @@ def test_missing_secret_raises_outside_debug(monkeypatch):
     monkeypatch.delenv("APP_DEBUG", raising=False)
     with pytest.raises(RuntimeError):
         cfg.Settings.from_env()
+
+
+def test_arabic_normalization():
+    from app.core.arabic import normalize
+    assert normalize("نَبَاتٌ ـ أَلْوَة") == normalize("نبات الوه")
+    assert normalize("مُونْسْتِيرا") == "مونستيرا"
+    assert normalize("٣٠ Monstera") == "30 monstera"

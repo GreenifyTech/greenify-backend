@@ -57,6 +57,8 @@ class OrderItem(Base):
     bouquet_id = Column(
         Integer, ForeignKey("bouquets.id", ondelete="SET NULL"), nullable=True
     )
+    seller_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    status = Column(String(20), nullable=False, server_default=text("'pending'"))
     item_name = Column(String(200), nullable=False)
     unit_price = Column(Numeric(10, 2), nullable=False)
     quantity = Column(Integer, nullable=False, server_default=text("1"))

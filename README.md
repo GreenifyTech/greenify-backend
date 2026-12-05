@@ -164,7 +164,7 @@ If you like this project, give it a ⭐
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env            # defaults to a local SQLite file, no database server needed
-ADMIN_PASSWORD='choose-a-password' python -m scripts.seed   # demo products + admin (admin@greenify.local)
+SEED_PASSWORD="choose-a-password" python -m scripts.seed --reset   # bilingual demo data + users (admin@, seller1@, seller2@, buyer@greenify.local)
 uvicorn app.main:app --reload   # API docs: http://localhost:8000/api/docs
 ```
 

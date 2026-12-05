@@ -10,7 +10,9 @@ class Category(Base):
 
     id = Column(Integer, primary_key=True)
     name = Column(String(100), nullable=False, unique=True)
+    name_ar = Column(String(100), nullable=True)
     description = Column(Text, nullable=True)
+    parent_id = Column(Integer, nullable=True)
     created_at = Column(
         DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )

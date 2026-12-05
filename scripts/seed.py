@@ -1,33 +1,83 @@
-"""Seed demo data: python -m scripts.seed  (safe to re-run)."""
+"""Seed bilingual demo data.  python -m scripts.seed [--reset]
+--reset drops and recreates all tables (demo/dev databases only).
+Set SEED_PASSWORD to create demo users (admin@, seller1@, seller2@, buyer@greenify.local)."""
+import os
+import sys
+
+import app.models  # noqa: F401  (registers every table)
+from app.core.arabic import build_search_text
+from app.core.security import hash_password
 from app.database import Base, SessionLocal, engine
 from app.models.category import Category
 from app.models.product import Product
+from app.models.review import Review
 from app.models.user import User
-from app.core.security import hash_password
-import os
 
 CATS = {
-    "Indoor Plants": [("Monstera Deliciosa", 380, "monstera"), ("Snake Plant", 220, "snake-plant"), ("Peace Lily", 260, "peace-lily")],
-    "Succulents": [("Echeveria Mix", 120, "echeveria-mix"), ("Aloe Vera", 150, "aloe-vera")],
-    "Plant Care": [("Organic Fertilizer 1kg", 90, "organic-fertilizer"), ("Neem Oil Spray", 110, "neem-oil")],
+    ("Plants", "نباتات"): [
+        ("Monstera Deliciosa", "مونستيرا", 380, "monstera", "Large glossy split leaves, easy indoors.", "أوراق كبيرة لامعة، سهلة التربية داخل المنزل."),
+        ("Snake Plant", "سنسفيريا", 220, "snake-plant", "Hardy, low light, air purifying.", "نبات قوي يتحمل الإضاءة الضعيفة وينقي الهواء."),
+        ("Aloe Vera", "ألوفيرا", 150, "aloe-vera", "Succulent with soothing gel.", "عصارية مفيدة بجل مهدئ."),
+    ],
+    ("Seeds", "بذور"): [
+        ("Tomato Seeds (50)", "بذور طماطم (50)", 45, "tomato-seeds", "High-yield hybrid, suited to Egyptian summers.", "هجين عالي الإنتاج مناسب للصيف المصري."),
+        ("Basil Seeds (100)", "بذور ريحان (100)", 35, "basil-seeds", "Fast germination, great for pots.", "إنبات سريع ومناسب للأصص."),
+    ],
+    ("Fertilizers & Care", "أسمدة ورعاية"): [
+        ("Organic Fertilizer 1kg", "سماد عضوي 1 كجم", 90, "organic-fertilizer", "Balanced NPK from compost.", "سماد متوازن من الكمبوست."),
+        ("Neem Oil Spray", "بخاخ زيت النيم", 110, "neem-oil", "Natural pest control.", "مكافحة طبيعية للآفات."),
+    ],
+    ("Tools", "أدوات"): [
+        ("Pruning Shears", "مقص تقليم", 160, "pruning-shears", "Stainless steel, comfortable grip.", "ستانلس ستيل بقبضة مريحة."),
+        ("Watering Can 2L", "رشاش مياه 2 لتر", 75, "watering-can", "Long spout for indoor pots.", "فوهة طويلة للأصص الداخلية."),
+    ],
 }
 
-def main():
+
+def main(reset: bool = False):
+    if reset:
+        Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
-    for cname, items in CATS.items():
-        cat = db.query(Category).filter_by(name=cname).first() or Category(name=cname)
-        db.add(cat); db.flush()
-        for name, price, slug in items:
-            if not db.query(Product).filter_by(slug=slug).first():
-                db.add(Product(category_id=cat.id, name=name, price=price, stock=25, slug=slug,
-                               is_featured=price > 200, product_type="CARE" if cname == "Plant Care" else "PLANT"))
-    email = os.getenv("ADMIN_EMAIL", "admin@greenify.local")
-    pw = os.getenv("ADMIN_PASSWORD")
-    if pw and not db.query(User).filter_by(email=email).first():
-        db.add(User(full_name="Admin", email=email, password=hash_password(pw), role="admin", is_admin=True, is_active=True))
-        print("admin created:", email)
-    db.commit(); db.close(); print("seed done")
+    try:
+        pw = os.getenv("SEED_PASSWORD") or os.getenv("ADMIN_PASSWORD")
+        users = {}
+        if pw:
+            for key, name, role in [("admin", "Admin", "admin"), ("seller1", "Green Valley Farm", "seller"),
+                                    ("seller2", "Nile Nursery", "seller"), ("buyer", "Demo Buyer", "customer")]:
+                email = f"{key}@greenify.local"
+                u = db.query(User).filter_by(email=email).first()
+                if not u:
+                    u = User(full_name=name, email=email, password=hash_password(pw), role=role,
+                             is_admin=role == "admin", is_active=True)
+                    db.add(u); db.flush()
+                users[key] = u
+        sellers = [users[k].id for k in ("seller1", "seller2") if k in users] or [None]
+        i = 0
+        for (cname, cname_ar), items in CATS.items():
+            cat = db.query(Category).filter_by(name=cname).first() or Category(name=cname, name_ar=cname_ar)
+            db.add(cat); db.flush()
+            for name, name_ar, price, slug, desc, desc_ar in items:
+                if db.query(Product).filter_by(slug=slug).first():
+                    continue
+                db.add(Product(
+                    category_id=cat.id, name=name, name_ar=name_ar, price=price, stock=25, slug=slug,
+                    description=desc, description_ar=desc_ar, is_featured=price > 200,
+                    seller_id=sellers[i % len(sellers)], search_text=build_search_text(name, name_ar, desc, desc_ar, cname, cname_ar),
+                    product_type="PLANT" if cname == "Plants" else "SUPPLY"))
+                i += 1
+        db.commit()
+        if "buyer" in users:
+            first = db.query(Product).order_by(Product.id).first()
+            if first and not db.query(Review).filter_by(product_id=first.id).first():
+                db.add(Review(product_id=first.id, user_id=users["buyer"].id, rating=5, title="Great plant",
+                              body="Arrived healthy and well packed.", verified_purchase=False))
+                first.rating_avg, first.rating_count = 5, 1
+                db.commit()
+        print("seed done:", db.query(Product).count(), "products")
+    finally:
+        db.close()
+
 
 if __name__ == "__main__":
-    main()
+    main(reset="--reset" in sys.argv)

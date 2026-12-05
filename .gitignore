@@ -12,4 +12,4 @@ uvicorn*.log
 logs/
 archive/
 *.db
-*.log
+*.log*.db

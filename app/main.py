@@ -20,17 +20,16 @@ app = FastAPI(
     version="1.0.0",
     docs_url="/api/docs",
     redoc_url="/api/redoc",
-    # Disable CSRF protection
-    csrf_protection=False,
     redirect_slashes=False,
 )
 
 # CORS configuration
-allow_origins=[
+allow_origins = list({
     "https://greenify-frontend-five.vercel.app",
     "https://greenify-frontend.vercel.app",
     "http://localhost:5173",
-]
+    settings.frontend_url.rstrip("/"),
+})
 
 app.add_middleware(
     CORSMiddleware,

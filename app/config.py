@@ -64,12 +64,12 @@ class Settings:
             debug = _get_bool("APP_DEBUG", False)
 
         return cls(
-            db_host=_get_env("DB_HOST", "localhost", required=True) or "localhost",
-            db_port=_get_int("DB_PORT", 3306, required=True),
-            db_name=_get_env("DB_NAME", "greenify_db", required=True) or "greenify_db",
-            db_user=_get_env("DB_USER", "root", required=True) or "root",
-            db_password=_get_env("DB_PASSWORD", "", required=True) or "",
-            secret_key=_get_env("SECRET_KEY", "", required=True) or "",
+            db_host=_get_env("DB_HOST", "localhost") or "localhost",
+            db_port=_get_int("DB_PORT", 3306),
+            db_name=_get_env("DB_NAME", "greenify_db") or "greenify_db",
+            db_user=_get_env("DB_USER", "root") or "root",
+            db_password=_get_env("DB_PASSWORD", "") or "",
+            secret_key=_get_env("SECRET_KEY", "dev-only-change-me" if _get_bool("DEBUG", False) else None, required=True) or "",
             algorithm=_get_env("ALGORITHM", "HS256") or "HS256",
             access_token_expire_minutes=_get_int("ACCESS_TOKEN_EXPIRE_MINUTES", 1440),
             app_name=_get_env("APP_NAME", "Greenify API") or "Greenify API",

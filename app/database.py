@@ -9,17 +9,19 @@ from app.config import settings
 
 Base = declarative_base()
 
-DATABASE_URL = os.getenv("DATABASE_URL") or settings.database_url
+DATABASE_URL = os.getenv("DATABASE_URL") or "sqlite:///./greenify.db"
 if DATABASE_URL and DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    pool_size=1,
-    max_overflow=0,
-    connect_args={"sslmode": "require"}
-)
+_kwargs: dict = {"pool_pre_ping": True}
+if DATABASE_URL.startswith("sqlite"):
+    _kwargs["connect_args"] = {"check_same_thread": False}
+elif DATABASE_URL.startswith("postgresql"):
+    _kwargs.update(pool_size=1, max_overflow=0, connect_args={"sslmode": os.getenv("DB_SSLMODE", "require")})
+else:
+    _kwargs.update(pool_size=5, max_overflow=5)
+
+engine = create_engine(DATABASE_URL, **_kwargs)
 
 SessionLocal = sessionmaker(
     autocommit=False,

@@ -1,4 +1,5 @@
 import os
+import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -69,7 +70,7 @@ class Settings:
             db_name=_get_env("DB_NAME", "greenify_db") or "greenify_db",
             db_user=_get_env("DB_USER", "root") or "root",
             db_password=_get_env("DB_PASSWORD", "") or "",
-            secret_key=_get_env("SECRET_KEY", "dev-only-change-me" if _get_bool("DEBUG", False) else None, required=True) or "",
+            secret_key=_get_env("SECRET_KEY", secrets.token_urlsafe(32) if debug else None, required=True) or "",
             algorithm=_get_env("ALGORITHM", "HS256") or "HS256",
             access_token_expire_minutes=_get_int("ACCESS_TOKEN_EXPIRE_MINUTES", 1440),
             app_name=_get_env("APP_NAME", "Greenify API") or "Greenify API",

@@ -15,7 +15,7 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
     return register_user(db=db, payload=payload)
 
 
-@router.post("/token", response_model=TokenResponse)
+@router.post("/token", response_model=TokenResponse, dependencies=[Depends(rate_limit(10, 60))])
 def login_for_access_token(
     form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
 ):

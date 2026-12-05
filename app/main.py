@@ -62,4 +62,12 @@ app.include_router(users.router)
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok", "app": settings.app_name}
+    from sqlalchemy import text
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        db = "ok"
+    except Exception:
+        logger.exception("health check: database unreachable")
+        db = "down"
+    return {"status": "ok" if db == "ok" else "degraded", "db": db, "app": settings.app_name}

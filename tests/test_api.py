@@ -43,3 +43,20 @@ def test_products_list(client):
 def test_diagnose(client):
     r = client.post("/api/ai/diagnose", json={"symptoms": "yellow leaves and wilting"})
     assert r.status_code == 200 and r.json()["possible_disease"]
+
+
+def test_health_reports_db(client):
+    assert client.get("/api/health").json()["db"] == "ok"
+
+
+def test_diagnose_rejects_oversized_input(client):
+    assert client.post("/api/ai/diagnose", json={"symptoms": "x" * 600}).status_code == 422
+
+
+def test_missing_secret_raises_outside_debug(monkeypatch):
+    import importlib, app.config as cfg
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    monkeypatch.delenv("DEBUG", raising=False)
+    monkeypatch.delenv("APP_DEBUG", raising=False)
+    with pytest.raises(RuntimeError):
+        cfg.Settings.from_env()

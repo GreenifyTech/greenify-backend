@@ -155,3 +155,17 @@ Class of 2026 🎓
 ## ⭐ Support
 
 If you like this project, give it a ⭐
+
+---
+
+## Run locally (from scratch)
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env            # defaults to a local SQLite file, no database server needed
+ADMIN_PASSWORD='choose-a-password' python -m scripts.seed   # demo products + admin (admin@greenify.local)
+uvicorn app.main:app --reload   # API docs: http://localhost:8000/api/docs
+```
+
+Set `DATABASE_URL` for Postgres or MySQL. Set `FRONTEND_URL` to your frontend origin for CORS.

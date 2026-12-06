@@ -3,7 +3,7 @@ from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session, selectinload
-from sqlalchemy import func
+from sqlalchemy import func, update
 
 from app.models.cart_item import CartItem
 from app.models.order import Order, OrderItem
@@ -35,11 +35,11 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         
         order_items_to_create.append({
             "product_id": product.id,
+            "seller_id": product.seller_id,
             "item_name": product.name,
             "unit_price": unit_price,
             "quantity": item_data.quantity,
             "subtotal": subtotal,
-            "product_ref": product
         })
 
     valid_payment_methods = {"cash_on_delivery", "card", "instapay", "wallet"}
@@ -94,18 +94,30 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         db.flush()
 
         for item_info in order_items_to_create:
+            # Atomic stock hold: the row only updates while enough stock remains, so two
+            # shoppers cannot both take the last unit.
+            result = db.execute(
+                update(Product)
+                .where(Product.id == item_info["product_id"], Product.stock >= item_info["quantity"])
+                .values(stock=Product.stock - item_info["quantity"])
+            )
+            if result.rowcount != 1:
+                db.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Not enough stock for {item_info['item_name']}",
+                )
             db.add(
                 OrderItem(
                     order_id=order.id,
                     product_id=item_info["product_id"],
+                    seller_id=item_info["seller_id"],
                     item_name=item_info["item_name"],
                     unit_price=item_info["unit_price"],
                     quantity=item_info["quantity"],
                     subtotal=item_info["subtotal"],
                 )
             )
-            # Deduct stock
-            item_info["product_ref"].stock -= item_info["quantity"]
 
         # Optional: Clear cart if needed, but since items are passed directly, 
         # we might want to clear the cart table if it matches.
@@ -267,3 +279,34 @@ def admin_reject_payment(db: Session, order_id: int) -> None:
     order.payment_status = "rejected"
     order.payment_verified = False
     db.commit()
+
+
+CANCELLABLE_STATUSES = ("pending", "confirmed")
+
+
+def cancel_order(db: Session, user: User, order_id: int) -> Order:
+    """Customer cancels an order before it ships; stock goes back on the shelf."""
+    order = (
+        db.query(Order)
+        .options(selectinload(Order.items))
+        .filter(Order.id == order_id, Order.user_id == user.id)
+        .first()
+    )
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+    if order.status not in CANCELLABLE_STATUSES:
+        raise HTTPException(status_code=400, detail="This order can no longer be cancelled")
+
+    for item in order.items:
+        if item.product_id:
+            db.execute(
+                update(Product)
+                .where(Product.id == item.product_id)
+                .values(stock=Product.stock + item.quantity)
+            )
+        item.status = "cancelled"
+
+    order.status = "cancelled"
+    db.commit()
+    db.refresh(order)
+    return order

@@ -5,7 +5,13 @@ from app.core.deps import get_current_user
 from app.database import get_db
 from app.models.user import User
 from app.schemas.order import OrderCreate, OrderResponse, OrderCreateResponse
-from app.services.order_service import get_my_orders, get_order_by_id, place_order, upload_payment_proof
+from app.services.order_service import (
+    cancel_order,
+    get_my_orders,
+    get_order_by_id,
+    place_order,
+    upload_payment_proof,
+)
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
 
@@ -91,6 +97,15 @@ def orders_get(
     user: User = Depends(get_current_user),
 ):
     return get_order_by_id(db=db, user=user, order_id=order_id)
+
+
+@router.post("/{order_id}/cancel", response_model=OrderResponse)
+def orders_cancel(
+    order_id: int,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return cancel_order(db=db, user=user, order_id=order_id)
 
 
 @router.post("/{order_id}/upload-proof")

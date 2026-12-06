@@ -1,20 +1,29 @@
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, UploadFile, File, Form, HTTPException, status, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_admin
 from app.database import get_db
-from app.schemas.product import ProductCreate, ProductListResponse, ProductResponse, ProductUpdate
+from app.schemas.product import (
+    ProductCreate,
+    ProductFacets,
+    ProductListResponse,
+    ProductResponse,
+    ProductUpdate,
+)
+from app.services.cloudinary_service import upload_image
 from app.services.product_service import (
+    SORTS,
     create_product,
     get_product,
     list_products,
+    product_facets,
     soft_delete_product,
     update_product,
 )
-from app.services.cloudinary_service import upload_image
 
 router = APIRouter(prefix="/api/products", tags=["Products"])
 
@@ -22,14 +31,18 @@ router = APIRouter(prefix="/api/products", tags=["Products"])
 @router.get("", response_model=ProductListResponse)
 def products_list(
     db: Session = Depends(get_db),
-    search: Optional[str] = Query(None),
+    search: Optional[str] = Query(None, max_length=120),
     category_id: Optional[int] = Query(None),
-    min_price: Optional[float] = Query(None),
-    max_price: Optional[float] = Query(None),
+    min_price: Optional[float] = Query(None, ge=0),
+    max_price: Optional[float] = Query(None, ge=0),
     page: int = Query(1, ge=1),
     page_size: int = Query(12, ge=1, le=100),
     is_featured: Optional[bool] = Query(None),
     product_type: Optional[str] = Query(None),
+    min_rating: Optional[float] = Query(None, ge=0, le=5),
+    in_stock: Optional[bool] = Query(None),
+    seller_id: Optional[int] = Query(None),
+    sort: str = Query("relevance", pattern="^(" + "|".join(SORTS) + ")$"),
     include_inactive: bool = Query(False),
 ):
     return list_products(
@@ -42,40 +55,49 @@ def products_list(
         page_size=page_size,
         is_featured=is_featured,
         product_type=product_type,
+        min_rating=min_rating,
+        in_stock=in_stock,
+        seller_id=seller_id,
+        sort=sort,
         include_inactive=include_inactive,
     )
 
 
-from datetime import datetime, timedelta
+@router.get("/facets", response_model=ProductFacets)
+def products_facets(
+    db: Session = Depends(get_db),
+    search: Optional[str] = Query(None, max_length=120),
+    min_price: Optional[float] = Query(None, ge=0),
+    max_price: Optional[float] = Query(None, ge=0),
+    product_type: Optional[str] = Query(None),
+):
+    return product_facets(
+        db=db,
+        search=search,
+        min_price=min_price,
+        max_price=max_price,
+        product_type=product_type,
+    )
+
 
 # In-memory storage for live viewers: {product_id: {client_ip: last_seen}}
 viewers_data = {}
 
+
 @router.get("/{product_id}/live-viewers")
 def get_product_viewers(product_id: int, request: Request):
-    """
-    Tracks and returns the number of active viewers for a product.
-    Uses client IP as a unique identifier for simplicity.
-    """
-    client_host = request.client.host
+    """Tracks and returns the number of active viewers for a product (per client IP)."""
+    client_host = request.client.host if request.client else "unknown"
     now = datetime.utcnow()
-    
-    if product_id not in viewers_data:
-        viewers_data[product_id] = {}
-    
-    # Register/Update current viewer
+
+    viewers_data.setdefault(product_id, {})
     viewers_data[product_id][client_host] = now
-    
-    # Cleanup viewers who haven't polled in the last 60 seconds
+
     threshold = now - timedelta(seconds=60)
     viewers_data[product_id] = {
         ip: ts for ip, ts in viewers_data[product_id].items() if ts > threshold
     }
-    
-    # Ensure at least 1 (the current user)
-    count = max(1, len(viewers_data[product_id]))
-    
-    return {"live_viewers": count}
+    return {"live_viewers": max(1, len(viewers_data[product_id]))}
 
 
 @router.get("/{product_id}", response_model=ProductResponse)
@@ -88,8 +110,10 @@ def product_create(
     category_id: int = Form(...),
     name: str = Form(...),
     price: Decimal = Form(...),
-    discount_price: Optional[Decimal] = Form(None),
+    name_ar: Optional[str] = Form(None),
     description: Optional[str] = Form(None),
+    description_ar: Optional[str] = Form(None),
+    discount_price: Optional[Decimal] = Form(None),
     stock: int = Form(0),
     is_featured: bool = Form(False),
     image_url: Optional[str] = Form(None),
@@ -97,10 +121,12 @@ def product_create(
     target_pest: Optional[str] = Form(None),
     usage_instructions: Optional[str] = Form(None),
     phi: Optional[str] = Form(None),
+    seller_id: Optional[int] = Form(None),
     file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
     _: object = Depends(get_current_admin),
 ):
+    image_public_id = None
     if file:
         try:
             uploaded_data = upload_image(file, is_admin=True)
@@ -114,17 +140,20 @@ def product_create(
     payload = ProductCreate(
         category_id=category_id,
         name=name,
+        name_ar=name_ar,
         price=price,
         discount_price=discount_price,
         description=description,
+        description_ar=description_ar,
         stock=stock,
         is_featured=is_featured,
         image_url=image_url,
-        image_public_id=image_public_id if 'image_public_id' in locals() else None,
+        image_public_id=image_public_id,
         product_type=product_type,
         target_pest=target_pest,
         usage_instructions=usage_instructions,
-        phi=phi
+        phi=phi,
+        seller_id=seller_id,
     )
     return create_product(db=db, payload=payload)
 
@@ -133,10 +162,12 @@ def product_create(
 def product_update(
     product_id: int,
     name: Optional[str] = Form(None),
+    name_ar: Optional[str] = Form(None),
     price: Optional[Decimal] = Form(None),
     discount_price: Optional[Decimal] = Form(None),
     category_id: Optional[int] = Form(None),
     description: Optional[str] = Form(None),
+    description_ar: Optional[str] = Form(None),
     stock: Optional[int] = Form(None),
     is_featured: Optional[bool] = Form(None),
     image_url: Optional[str] = Form(None),
@@ -144,14 +175,13 @@ def product_update(
     target_pest: Optional[str] = Form(None),
     usage_instructions: Optional[str] = Form(None),
     phi: Optional[str] = Form(None),
+    seller_id: Optional[int] = Form(None),
     file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
     _: object = Depends(get_current_admin),
 ):
-    # Verify product exists first
     get_product(db, product_id)
-    
-    image_url = None
+
     if file:
         try:
             uploaded_data = upload_image(file, is_admin=True)
@@ -159,20 +189,26 @@ def product_update(
         except (ValueError, RuntimeError) as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
-    # Construct update payload manually from Form fields
     update_data = {}
-    if name is not None: update_data["name"] = name
-    if price is not None: update_data["price"] = price
-    if discount_price is not None: update_data["discount_price"] = discount_price
-    if category_id is not None: update_data["category_id"] = category_id
-    if description is not None: update_data["description"] = description
-    if stock is not None: update_data["stock"] = stock
-    if is_featured is not None: update_data["is_featured"] = is_featured
-    if image_url is not None: update_data["image_url"] = image_url
-    if product_type is not None: update_data["product_type"] = product_type
-    if target_pest is not None: update_data["target_pest"] = target_pest
-    if usage_instructions is not None: update_data["usage_instructions"] = usage_instructions
-    if phi is not None: update_data["phi"] = phi
+    for field, value in {
+        "name": name,
+        "name_ar": name_ar,
+        "price": price,
+        "discount_price": discount_price,
+        "category_id": category_id,
+        "description": description,
+        "description_ar": description_ar,
+        "stock": stock,
+        "is_featured": is_featured,
+        "image_url": image_url,
+        "product_type": product_type,
+        "target_pest": target_pest,
+        "usage_instructions": usage_instructions,
+        "phi": phi,
+        "seller_id": seller_id,
+    }.items():
+        if value is not None:
+            update_data[field] = value
 
     payload = ProductUpdate(**update_data)
     return update_product(db=db, product_id=product_id, payload=payload)

@@ -1,14 +1,19 @@
+from decimal import Decimal
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.arabic import build_search_text, normalize
+from app.core.utils import slugify
 from app.models.category import Category
 from app.models.product import Product
+from app.models.user import User
 from app.schemas.product import CategoryCreate, CategoryUpdate, ProductCreate, ProductUpdate
-from app.core.utils import slugify
+
+SORTS = ("relevance", "newest", "price_asc", "price_desc", "rating")
 
 
 def list_categories(db: Session) -> list[Category]:
@@ -19,7 +24,9 @@ def create_category(db: Session, payload: CategoryCreate) -> Category:
     existing = db.query(Category).filter(Category.name == payload.name).first()
     if existing:
         raise HTTPException(status_code=400, detail="Category already exists")
-    category = Category(name=payload.name, description=payload.description)
+    if payload.parent_id is not None and not db.get(Category, payload.parent_id):
+        raise HTTPException(status_code=400, detail="Invalid parent_id")
+    category = Category(**payload.model_dump())
     db.add(category)
     db.commit()
     db.refresh(category)
@@ -30,58 +37,204 @@ def update_category(db: Session, category_id: int, payload: CategoryUpdate) -> C
     category = db.query(Category).filter(Category.id == category_id).first()
     if not category:
         raise HTTPException(status_code=404, detail="Category not found")
-    
+
     data = payload.model_dump(exclude_unset=True)
+    if data.get("parent_id") == category_id:
+        raise HTTPException(status_code=400, detail="A category cannot be its own parent")
     for field, value in data.items():
         setattr(category, field, value)
-        
+
     db.commit()
     db.refresh(category)
     return category
 
 
-def list_products(
+def _category_ids_with_children(db: Session, category_id: int) -> list[int]:
+    rows = db.query(Category.id, Category.parent_id).all()
+    children: dict[Optional[int], list[int]] = {}
+    for cid, pid in rows:
+        children.setdefault(pid, []).append(cid)
+    found, stack = [], [category_id]
+    while stack:
+        current = stack.pop()
+        found.append(current)
+        stack.extend(children.get(current, []))
+    return found
+
+
+def _apply_filters(
     db: Session,
-    search: Optional[str],
-    category_id: Optional[int],
-    min_price: Optional[float],
-    max_price: Optional[float],
-    page: int,
-    page_size: int,
+    query,
+    search: Optional[str] = None,
+    category_id: Optional[int] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
     is_featured: Optional[bool] = None,
     product_type: Optional[str] = None,
+    min_rating: Optional[float] = None,
+    in_stock: Optional[bool] = None,
+    seller_id: Optional[int] = None,
     include_inactive: bool = False,
-) -> dict:
-    query = db.query(Product).options(joinedload(Product.category))
-    
+    with_category: bool = True,
+):
     if not include_inactive:
         query = query.filter(Product.is_active == True)  # noqa: E712
-    
+
     if product_type:
         query = query.filter(Product.product_type == product_type)
 
-    if search:
+    if search and search.strip():
+        q = normalize(search)
+        like = f"%{q}%"
+        raw = f"%{search.strip()}%"
         query = query.filter(
-            or_(Product.name.ilike(f"%{search}%"), Product.description.ilike(f"%{search}%"))
+            or_(
+                Product.search_text.ilike(like),
+                Product.name.ilike(raw),
+                Product.name_ar.ilike(raw),
+                Product.description.ilike(raw),
+                Product.description_ar.ilike(raw),
+            )
         )
     if category_id:
-        query = query.filter(Product.category_id == category_id)
+        query = query.filter(Product.category_id.in_(_category_ids_with_children(db, category_id)))
     if min_price is not None:
         query = query.filter(Product.price >= min_price)
     if max_price is not None:
         query = query.filter(Product.price <= max_price)
     if is_featured is not None:
         query = query.filter(Product.is_featured == is_featured)
+    if min_rating is not None:
+        query = query.filter(Product.rating_avg >= min_rating)
+    if in_stock:
+        query = query.filter(Product.stock > 0)
+    if seller_id is not None:
+        query = query.filter(Product.seller_id == seller_id)
+    return query
 
-    total = query.count()
-    items = query.offset((page - 1) * page_size).limit(page_size).all()
-    return {"items": items, "total": total, "page": page, "page_size": page_size}
+
+def _order(query, sort: str):
+    if sort == "price_asc":
+        return query.order_by(Product.price.asc(), Product.id.asc())
+    if sort == "price_desc":
+        return query.order_by(Product.price.desc(), Product.id.desc())
+    if sort == "newest":
+        return query.order_by(Product.created_at.desc(), Product.id.desc())
+    if sort == "rating":
+        return query.order_by(Product.rating_avg.desc(), Product.rating_count.desc(), Product.id.asc())
+    return query.order_by(
+        Product.is_featured.desc(), Product.rating_avg.desc(), Product.id.desc()
+    )
+
+
+def list_products(
+    db: Session,
+    search: Optional[str] = None,
+    category_id: Optional[int] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
+    page: int = 1,
+    page_size: int = 12,
+    is_featured: Optional[bool] = None,
+    product_type: Optional[str] = None,
+    min_rating: Optional[float] = None,
+    in_stock: Optional[bool] = None,
+    seller_id: Optional[int] = None,
+    sort: str = "relevance",
+    include_inactive: bool = False,
+) -> dict:
+    if sort not in SORTS:
+        raise HTTPException(status_code=422, detail=f"sort must be one of {', '.join(SORTS)}")
+
+    base = _apply_filters(
+        db,
+        db.query(Product),
+        search=search,
+        category_id=category_id,
+        min_price=min_price,
+        max_price=max_price,
+        is_featured=is_featured,
+        product_type=product_type,
+        min_rating=min_rating,
+        in_stock=in_stock,
+        seller_id=seller_id,
+        include_inactive=include_inactive,
+    )
+    total = base.count()
+    items = (
+        _order(base.options(joinedload(Product.category), joinedload(Product.seller)), sort)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    pages = (total + page_size - 1) // page_size if page_size else 0
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "pages": pages,
+        "sort": sort,
+    }
+
+
+def product_facets(
+    db: Session,
+    search: Optional[str] = None,
+    min_price: Optional[float] = None,
+    max_price: Optional[float] = None,
+    product_type: Optional[str] = None,
+    include_inactive: bool = False,
+) -> dict:
+    """Category counts plus the price span for the current search (facet counts ignore the
+    category filter so a shopper can see sibling categories)."""
+    filtered = _apply_filters(
+        db,
+        db.query(Product),
+        search=search,
+        min_price=min_price,
+        max_price=max_price,
+        product_type=product_type,
+        include_inactive=include_inactive,
+    ).subquery()
+
+    rows = (
+        db.query(Product.category_id, func.count(Product.id))
+        .select_from(Product)
+        .join(filtered, filtered.c.id == Product.id)
+        .group_by(Product.category_id)
+        .all()
+    )
+    counts = {cid: count for cid, count in rows}
+    categories = []
+    for cat in db.query(Category).order_by(Category.name.asc()).all():
+        categories.append(
+            {
+                "id": cat.id,
+                "name": cat.name,
+                "name_ar": cat.name_ar,
+                "parent_id": cat.parent_id,
+                "count": counts.get(cat.id, 0),
+            }
+        )
+
+    span = db.query(func.min(Product.price), func.max(Product.price)).select_from(Product).join(
+        filtered, filtered.c.id == Product.id
+    ).first()
+    price_min = Decimal(span[0]) if span and span[0] is not None else Decimal("0")
+    price_max = Decimal(span[1]) if span and span[1] is not None else Decimal("0")
+    return {
+        "categories": categories,
+        "price_min": price_min,
+        "price_max": price_max,
+        "total": sum(counts.values()),
+    }
 
 
 def get_product(db: Session, product_id: int) -> Product:
     product = (
         db.query(Product)
-        .options(joinedload(Product.category))
+        .options(joinedload(Product.category), joinedload(Product.seller))
         .filter(Product.id == product_id, Product.is_active == True)  # noqa: E712
         .first()
     )
@@ -97,7 +250,7 @@ def _get_unique_slug(db: Session, name: str, exclude_id: Optional[int] = None) -
     query = db.query(Product).filter(Product.slug == slug)
     if exclude_id:
         query = query.filter(Product.id != exclude_id)
-    
+
     while query.first():
         slug = f"{base_slug}-{counter}"
         query = db.query(Product).filter(Product.slug == slug)
@@ -107,16 +260,38 @@ def _get_unique_slug(db: Session, name: str, exclude_id: Optional[int] = None) -
     return slug
 
 
+def _refresh_search_text(db: Session, product: Product) -> None:
+    category = db.get(Category, product.category_id) if product.category_id else None
+    product.search_text = build_search_text(
+        product.name,
+        product.name_ar,
+        product.description,
+        product.description_ar,
+        category.name if category else None,
+        category.name_ar if category else None,
+        product.product_type,
+    )
+
+
+def _check_seller(db: Session, seller_id: Optional[int]) -> None:
+    if seller_id is None:
+        return
+    seller = db.get(User, seller_id)
+    if not seller or seller.role not in ("seller", "admin"):
+        raise HTTPException(status_code=400, detail="seller_id must reference a seller account")
+
+
 def create_product(db: Session, payload: ProductCreate) -> Product:
     category = db.query(Category).filter(Category.id == payload.category_id).first()
     if not category:
         raise HTTPException(status_code=400, detail="Invalid category_id")
-    
+    _check_seller(db, payload.seller_id)
+
     product_data = payload.model_dump()
-    # Generate unique slug from name
     product_data["slug"] = _get_unique_slug(db, product_data["name"])
-    
+
     product = Product(**product_data)
+    _refresh_search_text(db, product)
     db.add(product)
     try:
         db.commit()
@@ -126,7 +301,7 @@ def create_product(db: Session, payload: ProductCreate) -> Product:
         db.rollback()
         raise HTTPException(
             status_code=400,
-            detail=f"Database integrity error: {str(e.orig) if hasattr(e, 'orig') else str(e)}"
+            detail=f"Database integrity error: {str(e.orig) if hasattr(e, 'orig') else str(e)}",
         )
 
 
@@ -134,20 +309,23 @@ def update_product(db: Session, product_id: int, payload: ProductUpdate) -> Prod
     product = db.query(Product).filter(Product.id == product_id).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
-    
+
     data = payload.model_dump(exclude_unset=True)
-    
+
     if "category_id" in data:
         category = db.query(Category).filter(Category.id == data["category_id"]).first()
         if not category:
             raise HTTPException(status_code=400, detail="Invalid category_id")
-            
+    if "seller_id" in data:
+        _check_seller(db, data["seller_id"])
+
     if "name" in data:
         data["slug"] = _get_unique_slug(db, data["name"], exclude_id=product_id)
-            
+
     for field, value in data.items():
         setattr(product, field, value)
-        
+    _refresh_search_text(db, product)
+
     try:
         db.commit()
         db.refresh(product)
@@ -156,7 +334,7 @@ def update_product(db: Session, product_id: int, payload: ProductUpdate) -> Prod
         db.rollback()
         raise HTTPException(
             status_code=400,
-            detail=f"Database integrity error: {str(e.orig) if hasattr(e, 'orig') else str(e)}"
+            detail=f"Database integrity error: {str(e.orig) if hasattr(e, 'orig') else str(e)}",
         )
 
 
@@ -164,6 +342,6 @@ def soft_delete_product(db: Session, product_id: int) -> None:
     product = db.query(Product).filter(Product.id == product_id).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
-    
+
     product.is_active = False
     db.commit()

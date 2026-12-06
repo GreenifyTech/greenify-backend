@@ -1,24 +1,38 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional, List
+from typing import List, Optional
 
 from pydantic import BaseModel, field_validator, model_validator
 
 
+class SellerBrief(BaseModel):
+    id: int
+    full_name: str
+
+    class Config:
+        from_attributes = True
+
+
 class CategoryCreate(BaseModel):
     name: str
+    name_ar: Optional[str] = None
     description: Optional[str] = None
+    parent_id: Optional[int] = None
 
 
 class CategoryUpdate(BaseModel):
     name: Optional[str] = None
+    name_ar: Optional[str] = None
     description: Optional[str] = None
+    parent_id: Optional[int] = None
 
 
 class CategoryResponse(BaseModel):
     id: int
     name: str
+    name_ar: Optional[str] = None
     description: Optional[str] = None
+    parent_id: Optional[int] = None
     created_at: datetime
 
     class Config:
@@ -28,7 +42,9 @@ class CategoryResponse(BaseModel):
 class ProductCreate(BaseModel):
     category_id: int
     name: str
+    name_ar: Optional[str] = None
     description: Optional[str] = None
+    description_ar: Optional[str] = None
     price: Decimal
     discount_price: Optional[Decimal] = None
     stock: int = 0
@@ -39,6 +55,7 @@ class ProductCreate(BaseModel):
     target_pest: Optional[str] = None
     usage_instructions: Optional[str] = None
     phi: Optional[str] = None
+    seller_id: Optional[int] = None
 
     @field_validator("stock")
     @classmethod
@@ -57,7 +74,9 @@ class ProductCreate(BaseModel):
 class ProductUpdate(BaseModel):
     category_id: Optional[int] = None
     name: Optional[str] = None
+    name_ar: Optional[str] = None
     description: Optional[str] = None
+    description_ar: Optional[str] = None
     price: Optional[Decimal] = None
     discount_price: Optional[Decimal] = None
     stock: Optional[int] = None
@@ -68,6 +87,7 @@ class ProductUpdate(BaseModel):
     target_pest: Optional[str] = None
     usage_instructions: Optional[str] = None
     phi: Optional[str] = None
+    seller_id: Optional[int] = None
 
     @field_validator("stock")
     @classmethod
@@ -80,10 +100,8 @@ class ProductUpdate(BaseModel):
     def validate_discount_price(self) -> "ProductUpdate":
         price = self.price
         discount_price = self.discount_price
-        
-        # This validation is tricky during partial updates. 
-        # In a real app, you might need to fetch the current price from DB if not provided.
-        # For now, we validate only if both are provided in the update.
+
+        # Partial updates: only validate when both values are supplied here.
         if price is not None and discount_price is not None:
             if discount_price >= price:
                 raise ValueError("Discount price must be less than price")
@@ -93,13 +111,19 @@ class ProductUpdate(BaseModel):
 class ProductResponse(BaseModel):
     id: int
     name: str
+    name_ar: Optional[str] = None
     slug: Optional[str] = None
     description: Optional[str] = None
+    description_ar: Optional[str] = None
     price: Decimal
     discount_price: Optional[Decimal] = None
     image_url: Optional[str] = None
     category_id: int
     category: Optional[CategoryResponse] = None
+    seller_id: Optional[int] = None
+    seller: Optional[SellerBrief] = None
+    rating_avg: Decimal = Decimal("0")
+    rating_count: int = 0
     stock: int
     is_featured: bool
     is_active: bool
@@ -119,3 +143,20 @@ class ProductListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+    pages: int
+    sort: str = "relevance"
+
+
+class CategoryFacet(BaseModel):
+    id: int
+    name: str
+    name_ar: Optional[str] = None
+    parent_id: Optional[int] = None
+    count: int
+
+
+class ProductFacets(BaseModel):
+    categories: List[CategoryFacet]
+    price_min: Decimal
+    price_max: Decimal
+    total: int

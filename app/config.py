@@ -50,6 +50,8 @@ class Settings:
     app_name: str
     debug: bool
     frontend_url: str
+    rate_limit_enabled: bool = True
+    trust_forwarded_for: bool = False
 
     @property
     def database_url(self) -> str:
@@ -77,6 +79,8 @@ class Settings:
             debug=debug,
             frontend_url=_get_env("FRONTEND_URL", "http://localhost:5173")
             or "http://localhost:5173",
+            rate_limit_enabled=_get_bool("RATE_LIMIT_ENABLED", True),
+            trust_forwarded_for=_get_bool("TRUST_FORWARDED_FOR", False),
         )
 
 

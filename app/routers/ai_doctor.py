@@ -10,7 +10,7 @@ from app.services.ai_service import diagnose_plant
 router = APIRouter(prefix="/api/ai", tags=["AI Plant Doctor"])
 
 
-@router.post("/diagnose", response_model=DiagnoseResponse, dependencies=[Depends(rate_limit(20, 60))])
+@router.post("/diagnose", response_model=DiagnoseResponse, dependencies=[Depends(rate_limit(20, 60, "ai_doctor"))])
 def diagnose(payload: DiagnoseRequest, db: Session = Depends(get_db)):
     result = diagnose_plant(payload.symptoms)
     

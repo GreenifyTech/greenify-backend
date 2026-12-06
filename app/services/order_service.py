@@ -170,7 +170,9 @@ def get_order_by_id(db: Session, user: User, order_id: int) -> Order:
 
 def admin_dashboard_stats(db: Session) -> dict:
     total_orders = db.query(Order).count()
-    total_revenue = db.query(func.sum(Order.total_amount)).scalar() or 0
+    total_revenue = (
+        db.query(func.sum(Order.total_amount)).filter(Order.status != "cancelled").scalar() or 0
+    )
     total_users = db.query(User).filter(User.role == "customer").count()
     total_products = db.query(Product).filter(Product.is_active == True).count()  # noqa: E712
     pending_orders = db.query(Order).filter(Order.status == "pending").count()

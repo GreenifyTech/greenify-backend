@@ -1,6 +1,14 @@
 from __future__ import annotations
 
 
+DISCLAIMER_EN = (
+    "This is an automated rule-based diagnosis for informational purposes only. "
+    "For serious plant health issues, consult a professional horticulturist."
+)
+DISCLAIMER_AR = (
+    "هذا تشخيص آلي مبني على قواعد وللعلم فقط. في الحالات الخطيرة، استشر مهندسًا زراعيًا."
+)
+
 DIAGNOSIS_RULES: list[dict[str, object]] = [
     {
         "keywords": ["yellow", "yellowing", "yellow leaves", "صفراء", "اصفرار", "أصفر"],
@@ -139,10 +147,8 @@ def diagnose_plant(symptoms: str) -> dict:
             "treatment": DEFAULT_RESPONSE["treatment"],
             "treatment_ar": DEFAULT_RESPONSE["treatment_ar"],
             "confidence": DEFAULT_RESPONSE["confidence"],
-            "disclaimer": (
-                "This is an automated rule-based diagnosis for informational purposes only. "
-                "For serious plant health issues, consult a professional horticulturist."
-            ),
+            "disclaimer": DISCLAIMER_EN,
+            "disclaimer_ar": DISCLAIMER_AR,
         }
 
     best_match: dict[str, object] | None = None
@@ -165,9 +171,7 @@ def diagnose_plant(symptoms: str) -> dict:
         "treatment": result["treatment"],
         "treatment_ar": result["treatment_ar"],
         "confidence": result["confidence"],
-        "disclaimer": (
-            "This is an automated rule-based diagnosis for informational purposes only. "
-            "For serious plant health issues, consult a professional horticulturist."
-        ),
+        "disclaimer": DISCLAIMER_EN,
+        "disclaimer_ar": DISCLAIMER_AR,
     }
 

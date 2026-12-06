@@ -14,4 +14,5 @@ class DiagnoseResponse(BaseModel):
     treatment_ar: str
     confidence: str
     disclaimer: str
+    disclaimer_ar: str = ''
 

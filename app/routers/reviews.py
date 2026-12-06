@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, get_optional_user
 from app.database import get_db
 from app.models.user import User
 from app.schemas.review import ReviewCreate, ReviewListResponse, ReviewResponse
@@ -16,8 +16,9 @@ def reviews_list(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
+    viewer=Depends(get_optional_user),
 ):
-    return list_reviews(db, product_id, limit=limit, offset=offset)
+    return list_reviews(db, product_id, viewer=viewer, limit=limit, offset=offset)
 
 
 @router.post("", response_model=ReviewResponse, status_code=201)

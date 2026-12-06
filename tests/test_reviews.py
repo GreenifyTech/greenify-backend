@@ -131,3 +131,14 @@ def test_delete_own_review_recalculates(client):
     assert data["count"] == 1
     product = product_row()
     assert Decimal(str(product.rating_avg)) == Decimal("3.00")
+
+
+def test_own_review_is_marked_for_the_signed_in_reader(client):
+    pid = product_row().id
+    headers = login(client, "one@review.example.com")
+    data = client.get(f"/api/products/{pid}/reviews", headers=headers).json()
+    mine = [review for review in data["items"] if review["mine"]]
+    assert len(mine) == 1
+    assert mine[0]["rating"] == 3
+    anonymous = client.get(f"/api/products/{pid}/reviews").json()
+    assert all(not review["mine"] for review in anonymous["items"])

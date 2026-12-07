@@ -13,6 +13,7 @@ from app.services.cloudinary_service import upload_image
 from app.services.seller_service import (
     create_seller_product,
     delete_seller_product,
+    line_for_item,
     seller_orders,
     seller_overview,
     seller_products,
@@ -137,8 +138,5 @@ def order_line_status(
     db: Session = Depends(get_db),
     seller: User = Depends(get_current_seller),
 ):
-    item = set_item_status(db, seller, item_id, payload.status)
-    for line in seller_orders(db, seller, limit=500):
-        if line["item_id"] == item.id:
-            return line
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order line not found")
+    set_item_status(db, seller, item_id, payload.status)
+    return line_for_item(db, item_id)

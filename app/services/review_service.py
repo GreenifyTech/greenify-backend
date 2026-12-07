@@ -12,8 +12,13 @@ from app.models.review import Review
 from app.models.user import User
 
 
-def _product(db: Session, product_id: int) -> Product:
-    product = db.query(Product).filter(Product.id == product_id, Product.is_active.is_(True)).first()
+def _product(db: Session, product_id: int, lock: bool = False) -> Product:
+    query = db.query(Product).filter(Product.id == product_id, Product.is_active.is_(True))
+    if lock:
+        # Serialise rating recalculations for this product: without the lock two
+        # concurrent reviews both read N rows and both write N+1.
+        query = query.with_for_update()
+    product = query.first()
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     return product
@@ -74,7 +79,9 @@ def list_reviews(db: Session, product_id: int, viewer: User = None, limit: int =
 
 
 def upsert_review(db: Session, user: User, product_id: int, payload) -> dict:
-    product = _product(db, product_id)
+    product = _product(db, product_id, lock=True)
+    if product.seller_id == user.id:
+        raise HTTPException(status_code=403, detail="You cannot review your own product")
     review = (
         db.query(Review)
         .filter(Review.product_id == product_id, Review.user_id == user.id)
@@ -104,7 +111,7 @@ def upsert_review(db: Session, user: User, product_id: int, payload) -> dict:
 
 
 def delete_own_review(db: Session, user: User, product_id: int) -> None:
-    product = _product(db, product_id)
+    product = _product(db, product_id, lock=True)
     review = (
         db.query(Review)
         .filter(Review.product_id == product_id, Review.user_id == user.id)

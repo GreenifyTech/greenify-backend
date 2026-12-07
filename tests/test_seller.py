@@ -156,4 +156,4 @@ def test_seller_updates_own_order_line_only(client):
     delta = login(client, "delta@seller.example.com")
     foreign = client.patch(f"/api/seller/orders/{line['item_id']}",
                            json={"status": "delivered"}, headers=delta)
-    assert foreign.status_code == 403
+    assert foreign.status_code == 404

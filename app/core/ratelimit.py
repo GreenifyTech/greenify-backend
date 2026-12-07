@@ -1,6 +1,6 @@
 import time
 from collections import defaultdict, deque
-from typing import Optional
+
 
 from fastapi import HTTPException, Request
 
@@ -23,13 +23,13 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def rate_limit(max_calls: int, per_seconds: int, scope: str = "", key_field: Optional[str] = None):
+def rate_limit(max_calls: int, per_seconds: int, scope: str = ""):
     """In-memory per-caller limiter (per process). Use Redis for multi-instance.
 
     scope separates independent limits (login vs signup vs AI calls) so one does
-    not spend another's budget. key_field names a body/query field to add to the
-    key, so one address cannot burn the whole limit for everybody behind it and
-    one account cannot dodge the limit by changing address.
+    not spend another's budget. This is per process: on serverless hosting each
+    instance keeps its own counters, so the effective limit is max_calls times
+    the number of warm instances. A shared store is the fix when that matters.
     """
     hits: dict[str, deque] = defaultdict(deque)
 
@@ -44,5 +44,8 @@ def rate_limit(max_calls: int, per_seconds: int, scope: str = "", key_field: Opt
         if len(q) >= max_calls:
             raise HTTPException(status_code=429, detail="Too many requests, try again later")
         q.append(now)
+        if len(hits) > 512:
+            for stale in [k for k, dq in hits.items() if not dq or now - dq[-1] > per_seconds]:
+                del hits[stale]
 
     return dep

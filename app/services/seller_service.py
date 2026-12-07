@@ -57,6 +57,38 @@ def delete_seller_product(db: Session, seller: User, product_id: int) -> None:
     soft_delete_product(db=db, product_id=product_id)
 
 
+def _line(item, order, buyer) -> dict:
+    return {
+        "item_id": item.id,
+        "order_id": order.id,
+        "order_status": order.status,
+        "item_status": item.status,
+        "created_at": order.created_at,
+        "buyer_name": buyer.full_name,
+        "buyer_phone": buyer.phone,
+        "item_name": item.item_name,
+        "quantity": item.quantity,
+        "unit_price": item.unit_price,
+        "subtotal": item.subtotal,
+        "shipping_address": order.shipping_address,
+        "notes": order.notes,
+    }
+
+
+def line_for_item(db: Session, item_id: int) -> dict:
+    row = (
+        db.query(OrderItem, Order, User)
+        .join(Order, Order.id == OrderItem.order_id)
+        .join(User, User.id == Order.user_id)
+        .filter(OrderItem.id == item_id)
+        .first()
+    )
+    if not row:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order line not found")
+    item, order, buyer = row
+    return _line(item, order, buyer)
+
+
 def seller_orders(db: Session, seller: User, limit: int = 100):
     rows = (
         db.query(OrderItem, Order, User)
@@ -67,26 +99,7 @@ def seller_orders(db: Session, seller: User, limit: int = 100):
         .limit(limit)
         .all()
     )
-    out = []
-    for item, order, buyer in rows:
-        out.append(
-            {
-                "item_id": item.id,
-                "order_id": order.id,
-                "order_status": order.status,
-                "item_status": item.status,
-                "created_at": order.created_at,
-                "buyer_name": buyer.full_name,
-                "buyer_phone": buyer.phone,
-                "item_name": item.item_name,
-                "quantity": item.quantity,
-                "unit_price": item.unit_price,
-                "subtotal": item.subtotal,
-                "shipping_address": order.shipping_address,
-                "notes": order.notes,
-            }
-        )
-    return out
+    return [_line(item, order, buyer) for item, order, buyer in rows]
 
 
 def seller_overview(db: Session, seller: User):
@@ -137,10 +150,7 @@ def set_item_status(db: Session, seller: User, item_id: int, new_status: str):
     if not item:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order line not found")
     if item.seller_id != seller.id and not seller.is_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This order line belongs to another seller",
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order line not found")
     order = db.query(Order).filter(Order.id == item.order_id).first()
     if order and order.status == "cancelled":
         raise HTTPException(status_code=409, detail="The order was cancelled")
@@ -150,6 +160,26 @@ def set_item_status(db: Session, seller: User, item_id: int, new_status: str):
             detail="Sellers can mark a line processing, shipped or delivered",
         )
     item.status = new_status
+    db.flush()
+    if order:
+        _roll_up_order_status(db, order)
     db.commit()
     db.refresh(item)
     return item
+
+
+def _roll_up_order_status(db: Session, order: Order) -> None:
+    """The buyer's order progress follows its lines, so a seller's update moves it."""
+    if order.status == "cancelled":
+        return
+    statuses = [row.status for row in db.query(OrderItem).filter(OrderItem.order_id == order.id).all()]
+    if not statuses:
+        return
+    if all(state == "delivered" for state in statuses):
+        order.status = "delivered"
+    elif any(state in ("shipped", "delivered") for state in statuses):
+        order.status = "shipped"
+    elif any(state == "processing" for state in statuses):
+        order.status = "processing"
+    else:
+        order.status = "pending"

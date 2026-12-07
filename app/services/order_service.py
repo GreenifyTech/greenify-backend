@@ -22,9 +22,11 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
     order_items_to_create = []
 
     for item_data in payload.items:
+        if item_data.quantity is None or item_data.quantity < 1:
+            raise HTTPException(status_code=400, detail="Quantity must be at least 1")
         product = db.query(Product).filter(Product.id == item_data.product_id).first()
         if not product or not product.is_active:
-            raise HTTPException(status_code=400, detail=f"Product {item_data.product_id} not found or inactive")
+            raise HTTPException(status_code=400, detail=f"Product {item_data.product_id} is no longer available")
         
         if product.stock < item_data.quantity:
             raise HTTPException(status_code=400, detail=f"Insufficient stock for product {product.name}")
@@ -42,39 +44,13 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
             "subtotal": subtotal,
         })
 
-    valid_payment_methods = {"cash_on_delivery", "card", "instapay", "wallet"}
+    valid_payment_methods = {"cash_on_delivery"}
     if payload.payment_method not in valid_payment_methods:
-        raise HTTPException(status_code=400, detail="Invalid payment method")
+        raise HTTPException(status_code=400, detail="Only cash on delivery is available")
 
-    # Payment simulation logic
+    # Cash on delivery: nothing is collected up front, the courier takes the money.
     payment_status = "pending"
     payment_details = {}
-
-    if payload.payment_method == "cash_on_delivery":
-        payment_status = "pending"
-    elif payload.payment_method == "card":
-        payment_status = "paid"
-        import uuid
-        transaction_id = payload.transaction_id or f"sim_{uuid.uuid4().hex[:8]}"
-        payment_details = {
-            "transaction_id": transaction_id,
-            "gateway": "Simulated Visa"
-        }
-    elif payload.payment_method == "instapay":
-        payment_status = "pending"
-        payment_details = {
-            "receiver_name": "Greenify Store",
-            "instapay_id": "greenify@instapay",
-            "phone_number": "01012345678",
-            "amount": float(total),
-            "note": "Use InstaPay app to send money instantly"
-        }
-    elif payload.payment_method == "wallet":
-        payment_status = "pending"
-        payment_details = {
-            "wallet_number": "01098765432",
-            "amount": float(total)
-        }
 
     order = Order(
         user_id=user.id,
@@ -93,7 +69,7 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         db.add(order)
         db.flush()
 
-        for item_info in order_items_to_create:
+        for item_info in sorted(order_items_to_create, key=lambda row: row["product_id"]):
             # Atomic stock hold: the row only updates while enough stock remains, so two
             # shoppers cannot both take the last unit.
             result = db.execute(

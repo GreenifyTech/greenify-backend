@@ -2,6 +2,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_admin
@@ -9,6 +10,8 @@ from app.database import get_db
 from app.models.user import User
 from app.schemas.order import OrderResponse
 from app.schemas.user import UserResponse
+from app.services.product_service import set_product_active
+from app.services.review_service import admin_delete_review
 from app.services.auth_service import (
     list_all_users,
     ban_user,
@@ -17,6 +20,7 @@ from app.services.auth_service import (
 )
 from app.services.order_service import (
     admin_all_orders,
+    admin_order_lines,
     admin_dashboard_stats,
     admin_get_pending_payments,
     admin_approve_payment,
@@ -35,6 +39,10 @@ class OrderStatusUpdate(BaseModel):
 
 class PaymentStatusUpdate(BaseModel):
     payment_status: str
+
+
+class ProductActiveUpdate(BaseModel):
+    is_active: bool
 
 
 @router.get("/stats")
@@ -150,3 +158,62 @@ def admin_toggle_user_active(
     _: User = Depends(get_current_admin),
 ):
     return toggle_user_active(db=db, user_id=user_id)
+
+
+@router.get("/order-lines")
+def order_lines(
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+):
+    return admin_order_lines(db=db, limit=limit, offset=offset)
+
+
+@router.patch("/products/{product_id}/active")
+def toggle_product_active(
+    product_id: int,
+    payload: ProductActiveUpdate,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+):
+    product = set_product_active(db, product_id, payload.is_active)
+    return {"id": product.id, "is_active": product.is_active}
+
+
+@router.delete("/reviews/{review_id}")
+def delete_review(
+    review_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+):
+    admin_delete_review(db, review_id)
+    return {"message": f"Review #{review_id} deleted"}
+
+
+@router.get("/sellers")
+def sellers(
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+):
+    """Who sells here, and whether their account is still open."""
+    from app.models.product import Product
+
+    rows = (
+        db.query(User, func.count(Product.id))
+        .join(Product, Product.seller_id == User.id)
+        .group_by(User.id)
+        .order_by(User.full_name.asc())
+        .all()
+    )
+    return [
+        {
+            "id": user.id,
+            "full_name": user.full_name,
+            "email": user.email,
+            "phone": user.phone,
+            "is_active": user.is_active,
+            "product_count": int(count),
+        }
+        for user, count in rows
+    ]

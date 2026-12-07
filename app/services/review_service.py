@@ -123,3 +123,16 @@ def delete_own_review(db: Session, user: User, product_id: int) -> None:
     db.flush()
     _refresh_rating(db, product)
     db.commit()
+
+
+def admin_delete_review(db: Session, review_id: int) -> None:
+    """Admins can pull a review that breaks the rules; the rating follows."""
+    review = db.query(Review).filter(Review.id == review_id).first()
+    if not review:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
+    product = db.query(Product).filter(Product.id == review.product_id).with_for_update().first()
+    db.delete(review)
+    db.flush()
+    if product:
+        _refresh_rating(db, product)
+    db.commit()

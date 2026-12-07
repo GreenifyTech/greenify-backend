@@ -288,3 +288,44 @@ def cancel_order(db: Session, user: User, order_id: int) -> Order:
     db.commit()
     db.refresh(order)
     return order
+
+
+def admin_order_lines(db: Session, limit: int = 100, offset: int = 0) -> list[dict]:
+    """All order lines for support, including lines whose product has no seller.
+
+    The seller screens join on the seller, so a line with seller_id NULL never
+    appears there; an admin needs to see it to notice a broken listing.
+    """
+    rows = (
+        db.query(OrderItem, Order, User)
+        .join(Order, Order.id == OrderItem.order_id)
+        .join(User, User.id == Order.user_id)
+        .order_by(Order.created_at.desc(), OrderItem.id.asc())
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    seller_ids = {item.seller_id for item, _, _ in rows if item.seller_id}
+    sellers = (
+        {user.id: user.full_name for user in db.query(User).filter(User.id.in_(seller_ids)).all()}
+        if seller_ids
+        else {}
+    )
+    return [
+        {
+            "item_id": item.id,
+            "order_id": order.id,
+            "order_status": order.status,
+            "item_status": item.status,
+            "created_at": order.created_at,
+            "buyer_name": buyer.full_name,
+            "buyer_phone": buyer.phone,
+            "seller_id": item.seller_id,
+            "seller_name": sellers.get(item.seller_id),
+            "item_name": item.item_name,
+            "quantity": item.quantity,
+            "unit_price": item.unit_price,
+            "subtotal": item.subtotal,
+        }
+        for item, order, buyer in rows
+    ]

@@ -349,3 +349,14 @@ def soft_delete_product(db: Session, product_id: int) -> None:
 
     product.is_active = False
     db.commit()
+
+
+def set_product_active(db: Session, product_id: int, is_active: bool) -> Product:
+    """Admins hide a product without deleting its history."""
+    product = db.query(Product).filter(Product.id == product_id).first()
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    product.is_active = is_active
+    db.commit()
+    db.refresh(product)
+    return product

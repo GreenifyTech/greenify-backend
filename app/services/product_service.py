@@ -121,7 +121,11 @@ def _order(query, sort: str):
     if sort == "newest":
         return query.order_by(Product.created_at.desc(), Product.id.desc())
     if sort == "rating":
-        return query.order_by(Product.rating_avg.desc(), Product.rating_count.desc(), Product.id.asc())
+        # Weighted score instead of the raw average: one 5-star review should not
+        # outrank a product with fifty 4.8s. The 3.5 prior stands in for an
+        # unknown product, so a product needs reviews before it climbs.
+        weighted = (Product.rating_avg * Product.rating_count + 3.5 * 5) / (Product.rating_count + 5)
+        return query.order_by(weighted.desc(), Product.rating_count.desc(), Product.id.asc())
     return query.order_by(
         Product.is_featured.desc(), Product.rating_avg.desc(), Product.id.desc()
     )

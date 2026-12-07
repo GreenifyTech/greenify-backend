@@ -14,7 +14,7 @@ class PlantKnowledge(Base):
     care_tips = Column(Text, nullable=True) # JSON or formatted string
     symptoms_handled = Column(Text, nullable=True) # comma separated or keywords
     image_url = Column(String(500), nullable=True)
-    created_at = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
 class DiseaseInfo(Base):
     __tablename__ = "diseases"

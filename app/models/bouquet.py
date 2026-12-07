@@ -30,7 +30,7 @@ class Bouquet(Base):
         server_default=text("'draft'"),
     )
     created_at = Column(
-        DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP")
+        DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
 
     user = relationship("User", back_populates="bouquets")

@@ -16,7 +16,7 @@ class Review(Base):
     title = Column(String(120), nullable=True)
     body = Column(Text, nullable=True)
     verified_purchase = Column(Boolean, nullable=False, server_default=text("false"))
-    created_at = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
     product = relationship("Product", back_populates="reviews")
     user = relationship("User")

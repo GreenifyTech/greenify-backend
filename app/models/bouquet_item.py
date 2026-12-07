@@ -14,7 +14,7 @@ class BouquetItem(Base):
     color = Column(String(100), nullable=False)
     quantity = Column(Integer, nullable=False, server_default=text("1"))
     unit_price = Column(Numeric(10, 2), nullable=False, server_default=text("0.00"))
-    created_at = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
     __table_args__ = (
         UniqueConstraint("bouquet_id", "flower_type", "color", name="uq_bouquet_item_unique"),

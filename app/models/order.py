@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import text
 
@@ -24,12 +24,14 @@ class Order(Base):
     payment_verified = Column(Boolean, default=False, server_default=text("false"))
     transaction_id = Column(String(100), nullable=True)
     shipping_address = Column(Text, nullable=False)
+    contact_name = Column(String(100), nullable=True)
+    contact_phone = Column(String(30), nullable=True)
     notes = Column(Text, nullable=True)
     created_at = Column(
-        DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP")
+        DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
     updated_at = Column(
-        DateTime,
+        DateTime(timezone=True),
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP"),
         server_onupdate=text("CURRENT_TIMESTAMP"),
@@ -41,6 +43,7 @@ class Order(Base):
     __table_args__ = (
         Index("idx_orders_user", "user_id"),
         Index("idx_orders_status", "status"),
+        CheckConstraint("total_amount >= 0", name="ck_orders_total"),
     )
 
 
@@ -60,9 +63,19 @@ class OrderItem(Base):
     seller_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     status = Column(String(20), nullable=False, server_default=text("'pending'"))
     item_name = Column(String(200), nullable=False)
+    # Snapshot of what was bought, so a renamed or re-photographed product does
+    # not rewrite history in the buyer's order.
+    item_name_ar = Column(String(200), nullable=True)
+    image_url = Column(String(500), nullable=True)
     unit_price = Column(Numeric(10, 2), nullable=False)
     quantity = Column(Integer, nullable=False, server_default=text("1"))
     subtotal = Column(Numeric(10, 2), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("quantity >= 1", name="ck_order_items_quantity"),
+        CheckConstraint("unit_price >= 0", name="ck_order_items_unit_price"),
+        CheckConstraint("subtotal >= 0", name="ck_order_items_subtotal"),
+    )
 
     order = relationship("Order", back_populates="items")
     product = relationship("Product")

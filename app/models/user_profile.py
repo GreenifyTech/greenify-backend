@@ -24,9 +24,9 @@ class UserProfile(Base):
     default_address_id = Column(Integer, nullable=True)
 
     is_profile_completed = Column(Boolean, nullable=True, server_default=text("false"))
-    created_at = Column(DateTime, nullable=True, server_default=text("CURRENT_TIMESTAMP"))
+    created_at = Column(DateTime(timezone=True), nullable=True, server_default=text("CURRENT_TIMESTAMP"))
     updated_at = Column(
-        DateTime,
+        DateTime(timezone=True),
         nullable=True,
         server_default=text("CURRENT_TIMESTAMP"),
         server_onupdate=text("CURRENT_TIMESTAMP"),

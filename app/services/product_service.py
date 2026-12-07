@@ -285,6 +285,34 @@ def _check_seller(db: Session, seller_id: Optional[int]) -> None:
         raise HTTPException(status_code=400, detail="seller_id must reference a seller account")
 
 
+HOUSE_SELLER_EMAIL = "greenify@greenify.local"
+
+
+def house_seller(db: Session) -> User:
+    """The shop's own seller account, used for stock the shop lists itself.
+
+    Products need an owner: a listing with no seller never reaches the seller
+    screens, so a broken one goes unnoticed. This account owns anything listed
+    from the admin side, and the seed uses it for house stock.
+    """
+    from app.core.security import hash_password
+    import secrets as _secrets
+
+    seller = db.query(User).filter(User.email == HOUSE_SELLER_EMAIL).first()
+    if seller:
+        return seller
+    seller = User(
+        full_name="Greenify",
+        email=HOUSE_SELLER_EMAIL,
+        password=hash_password(_secrets.token_urlsafe(32)),
+        role="seller",
+        is_active=True,
+    )
+    db.add(seller)
+    db.flush()
+    return seller
+
+
 def create_product(db: Session, payload: ProductCreate) -> Product:
     category = db.query(Category).filter(Category.id == payload.category_id).first()
     if not category:
@@ -292,6 +320,8 @@ def create_product(db: Session, payload: ProductCreate) -> Product:
     _check_seller(db, payload.seller_id)
 
     product_data = payload.model_dump()
+    if not product_data.get("seller_id"):
+        product_data["seller_id"] = house_seller(db).id
     product_data["slug"] = _get_unique_slug(db, product_data["name"])
 
     product = Product(**product_data)

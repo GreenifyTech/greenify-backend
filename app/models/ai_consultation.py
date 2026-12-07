@@ -16,7 +16,7 @@ class AIConsultation(Base):
     treatment = Column(Text, nullable=False)
     confidence = Column(Enum("high", "medium", "low", name="confidence_level_enum"), nullable=False)
     disclaimer = Column(Text, nullable=False)
-    created_at = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
     user = relationship("User")
 

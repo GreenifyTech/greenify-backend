@@ -1,8 +1,34 @@
 """Seed bilingual demo data.  python -m scripts.seed [--reset]
 --reset drops and recreates all tables (demo/dev databases only).
-Set SEED_PASSWORD to create demo users (admin@, seller1@, seller2@, buyer@greenify.local)."""
+Set SEED_PASSWORD to create demo users (admin@, seller1@, seller2@, buyer@greenify.local).
+
+The script refuses to run against a hosted database: --reset wipes everything,
+and the demo users share one password, so neither belongs anywhere near a live
+shop. Point ALLOW_SEED_ON_HOSTED=true at it only if you truly mean it."""
 import os
 import sys
+
+HOSTED_HINTS = ("neon.tech", "supabase.co", "amazonaws.com", "azure.com", "render.com",
+                "railway.app", "planetscale", "vercel-storage", "digitalocean.com")
+
+
+def refuse_on_hosted_database() -> None:
+    """Demo data and a shared password must never land on a live database."""
+    url = (os.getenv("DATABASE_URL") or "").strip()
+    if not url or url.startswith("sqlite"):
+        return
+    if (os.getenv("ALLOW_SEED_ON_HOSTED") or "").strip().lower() in {"1", "true", "yes"}:
+        print("seeding a hosted database because ALLOW_SEED_ON_HOSTED is set")
+        return
+    if any(hint in url for hint in HOSTED_HINTS):
+        raise SystemExit(
+            "Refusing to seed a hosted database (" + url.split("@")[-1].split("/")[0] + "). "
+            "Demo users share one password and --reset drops every table. "
+            "Set ALLOW_SEED_ON_HOSTED=true only if this really is a scratch database."
+        )
+
+
+refuse_on_hosted_database()
 
 import app.models  # noqa: F401  (registers every table)
 from app.core.arabic import build_search_text
@@ -52,7 +78,16 @@ def main(reset: bool = False):
                              is_admin=role == "admin", is_active=True)
                     db.add(u); db.flush()
                 users[key] = u
-        sellers = [users[k].id for k in ("seller1", "seller2") if k in users] or [None]
+        # House stock belongs to the shop's own seller account, so every product
+        # has an owner and the seller screens can see it.
+        house = db.query(User).filter_by(email="greenify@greenify.local").first()
+        if not house:
+            house = User(full_name="Greenify", email="greenify@greenify.local",
+                         password=hash_password(pw or os.urandom(24).hex()), role="seller",
+                         is_active=True)
+            db.add(house)
+            db.flush()
+        sellers = [users[k].id for k in ("seller1", "seller2") if k in users] or [house.id]
         i = 0
         for (cname, cname_ar), items in CATS.items():
             cat = db.query(Category).filter_by(name=cname).first() or Category(name=cname, name_ar=cname_ar)

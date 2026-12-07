@@ -9,7 +9,7 @@ class SearchLog(Base):
     query = Column(String(255), nullable=False)
     source = Column(String(50), nullable=False) # e.g., 'encyclopedia', 'shop'
     user_id = Column(Integer, nullable=True)
-    created_at = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
 class DiagnosticLog(Base):
     __tablename__ = "diagnostic_logs"
@@ -18,4 +18,4 @@ class DiagnosticLog(Base):
     symptoms = Column(Text, nullable=False)
     detected_disease = Column(String(255), nullable=True)
     user_id = Column(Integer, nullable=True)
-    created_at = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP"))

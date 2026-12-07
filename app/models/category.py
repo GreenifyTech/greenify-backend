@@ -14,7 +14,7 @@ class Category(Base):
     description = Column(Text, nullable=True)
     parent_id = Column(Integer, nullable=True)
     created_at = Column(
-        DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP")
+        DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
 
     products = relationship("Product", back_populates="category")

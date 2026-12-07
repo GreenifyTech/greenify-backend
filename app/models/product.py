@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import text
 
@@ -41,10 +41,10 @@ class Product(Base):
     usage_instructions = Column(Text, nullable=True)
     phi = Column(String(100), nullable=True)
     created_at = Column(
-        DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP")
+        DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
     updated_at = Column(
-        DateTime,
+        DateTime(timezone=True),
         nullable=False,
         server_default=text("CURRENT_TIMESTAMP"),
         server_onupdate=text("CURRENT_TIMESTAMP"),
@@ -60,4 +60,8 @@ class Product(Base):
         Index("idx_products_category", "category_id"),
         Index("idx_products_price", "price"),
         Index("idx_products_slug", "slug"),
+        CheckConstraint("price >= 0", name="ck_products_price"),
+        CheckConstraint("discount_price IS NULL OR discount_price >= 0", name="ck_products_discount"),
+        CheckConstraint("stock >= 0", name="ck_products_stock"),
+        CheckConstraint("rating_avg >= 0 AND rating_avg <= 5", name="ck_products_rating"),
     )

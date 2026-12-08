@@ -10,15 +10,21 @@ from app.models.user_profile import UserProfile
 from app.schemas.user import TokenResponse, UserLogin, UserRegister, UserResponse
 
 
+def email_key(value) -> str:
+    """Email is the login name, so case and stray spaces must not open a second account."""
+    return str(value).strip().lower()
+
+
 def register_user(db: Session, payload: UserRegister) -> User:
-    existing = db.query(User).filter(User.email == payload.email).first()
+    email = email_key(payload.email)
+    existing = db.query(User).filter(User.email == email).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered"
         )
     user = User(
         full_name=payload.full_name,
-        email=str(payload.email),
+        email=email,
         password=hash_password(payload.password),
         phone=payload.phone,
         address=payload.address,
@@ -47,13 +53,13 @@ def register_user(db: Session, payload: UserRegister) -> User:
 def login_user(db: Session, payload: UserLogin) -> TokenResponse:
     return login_user_with_credentials(
         db=db,
-        email=str(payload.email),
+        email=email_key(payload.email),
         password=payload.password,
     )
 
 
 def login_user_with_credentials(db: Session, email: str, password: str) -> TokenResponse:
-    user = db.query(User).filter(User.email == email).first()
+    user = db.query(User).filter(User.email == email_key(email)).first()
     if not user or not verify_password(password, user.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password"

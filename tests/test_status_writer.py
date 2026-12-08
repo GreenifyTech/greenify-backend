@@ -301,3 +301,26 @@ def test_category_names_ignore_case_and_loops_are_refused(world):
     with pytest.raises(HTTPException) as raised:
         update_category(db, parent.id, CategoryUpdate(parent_id=child.id))
     assert raised.value.status_code == 400, "a parent cannot become its child's child"
+
+
+def test_email_case_cannot_open_a_second_account(world):
+    from app.schemas.user import UserRegister
+    from app.services.auth_service import login_user_with_credentials, register_user
+
+    db = world["db"]
+    first = register_user(
+        db,
+        UserRegister(full_name="Case One", email="Case@Writer.Example.com", password="Passw0rd!x"),
+    )
+    assert first.email == "case@writer.example.com"
+
+    with pytest.raises(HTTPException) as raised:
+        register_user(
+            db,
+            UserRegister(full_name="Case Two", email="case@writer.example.com", password="Passw0rd!x"),
+        )
+    assert raised.value.status_code == 400
+
+    # The login form accepts whatever case the person types.
+    token = login_user_with_credentials(db, "CASE@writer.example.com", "Passw0rd!x")
+    assert token.access_token

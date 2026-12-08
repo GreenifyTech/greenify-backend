@@ -22,8 +22,9 @@ PLANTS: dict[str, dict] = {
     "lady_palm": {
         "en": ["lady palm", "rhapis", "rhapis excelsa", "fan palm"],
         "ar": ["نخيل رابيس", "نخيل السيدة", "الرابيس"],
-        "note_en": "Lady palm is the palm that copes with dim rooms. Water when the surface of the soil dries and never leave it standing in water; brown tips mean dry air or hard water.",
-        "note_ar": "نخيل رابيس هو النخيل الذي يتحمل الغرف القليلة الضوء. اسقِ عندما يجف سطح التربة ولا تتركه واقفاً في الماء، وأطراف الأوراق البنية تعني هواءً جافاً أو ماءً عسراً.",
+        # Water: Clemson HGIC, "Water thoroughly when the surface of the soil dries, and discard the water in the saucer."
+        "note_en": "Lady palm is the palm that copes with dim rooms. Water it thoroughly when the surface of the soil dries, and pour off any water left in the saucer.",
+        "note_ar": "الليدي بالم هي النخلة اللي بتتحمل الأوض المعتمة. اسقيها كويس لما سطح التربة ينشف، واكب أي مية فاضلة في الطبق.",
         "light_en": "low to bright indirect light; the best palm for a shaded room",
         "light_ar": "من الإضاءة المنخفضة إلى الساطعة غير المباشرة، وأفضل نخيل لغرفة قليلة الضوء",
         "soil_en": "loam, well drained",
@@ -71,8 +72,9 @@ PLANTS: dict[str, dict] = {
     "zz": {
         "en": ["zz plant", "zamioculcas", "zanzibar gem", "zz"],
         "ar": ["زاميا", "الزاميا", "zz"],
-        "note_en": "ZZ stores water in its rhizomes. Water every 2-3 weeks in summer and every 4-6 weeks in winter; soggy soil is the only real way to kill it.",
-        "note_ar": "الزاميا تخزن الماء في ريزوماتها. اسقِ كل 2 إلى 3 أسابيع صيفاً و4 إلى 6 أسابيع شتاءً، والتربة الغارقة هي الطريقة الوحيدة الحقيقية لقتلها.",
+        # Water: Clemson HGIC, "Water 1-2 times a month, only after the potting medium has completely dried."
+        "note_en": "ZZ stores water in its rhizomes. Water once or twice a month, and only after the potting mix has dried out completely; soggy soil is the only real way to kill it.",
+        "note_ar": "الزاميا بتخزن المية في الريزومات بتاعتها. اسقيها مرة أو مرتين في الشهر، وبعد ما التربة تنشف خالص، والتربة الغرقانة هي الطريقة الوحيدة الحقيقية إنك تقتلها.",
         "light_en": "low to bright indirect light",
         "light_ar": "من الإضاءة المنخفضة إلى الساطعة غير المباشرة",
         "soil_en": "loam and sand, well drained",
@@ -120,8 +122,9 @@ PLANTS: dict[str, dict] = {
     "cactus": {
         "en": ["cactus", "cacti", "succulent", "golden barrel cactus"],
         "ar": ["صبّار", "صبار", "الصبار", "عصاريات"],
-        "note_en": "Cacti and succulents want fast-draining soil, direct sun, and water only when the soil is fully dry: every 2-4 weeks in summer, barely at all in winter.",
-        "note_ar": "الصبار والعصاريات تحتاج تربة سريعة التصريف وشمساً مباشرة، والري فقط عند جفاف التربة تماماً: كل 2 إلى 4 أسابيع صيفاً وتقريباً لا شيء شتاءً.",
+        # Water: Clemson HGIC, "Water them as any other houseplant that prefers to dry slightly between waterings."
+        "note_en": "Cacti and succulents want fast-draining soil and direct sun, and water like any houseplant that prefers to dry out slightly between waterings.",
+        "note_ar": "الصبار والعصاريات عايزين تربة سريعة التصريف وشمس، واسقيهم زي أي نبات بيحب ينشف شوية بين السقية والتانية.",
         "light_en": "direct sun for several hours a day",
         "light_ar": "شمس مباشرة عدة ساعات يومياً",
         "soil_en": "loam and sand, sharply drained",
@@ -164,8 +167,9 @@ PLANTS: dict[str, dict] = {
     "dracaena": {
         "en": ["dracaena", "corn plant", "lucky bamboo", "dracaena marginata"],
         "ar": ["دراسينا", "الدراسينا", "بامبو", "البامبو"],
-        "note_en": "Dracaena and lucky bamboo burn on fluoride and chlorine: let tap water sit overnight before watering, and keep them out of direct sun.",
-        "note_ar": "الدراسينا والبامبو يتأذيان من الفلورايد والكلور: اترك ماء الصنبور ليلة قبل الري، وأبعدهما عن الشمس المباشرة.",
+        # Water: Clemson HGIC, "Wait until the soil surface is dry to the touch, then water them thoroughly."
+        "note_en": "Dracaena wants the soil surface dry to the touch before the next watering, then a thorough one.",
+        "note_ar": "الدريسينيا عايزة سطح التربة ينشف للمس قبل السقية الجاية، وبعدها اسقيها كويس لحد ما المية تعدي.",
         "light_en": "medium indirect light",
         "light_ar": "ضوء غير مباشر متوسط",
         "soil_en": "loam, well drained",
@@ -176,8 +180,9 @@ PLANTS: dict[str, dict] = {
     "palm": {
         "en": ["areca", "palm", "parlour palm", "areca palm"],
         "ar": ["نخيل", "أريكا", "النخيل", "نخيل الزينة"],
-        "note_en": "Indoor palms brown their tips on dry air and hard water. Keep the soil lightly moist and raise humidity rather than watering more.",
-        "note_ar": "نخيل الزينة يحترق طرفه من الهواء الجاف والماء العالي الأملاح. أبقِ التربة رطبة قليلاً وارفع الرطوبة بدل زيادة الري.",
+        # Water: Clemson HGIC, "Water thoroughly when the surface of the soil dries, and discard the water in the saucer."
+        "note_en": "Indoor palms want a thorough watering once the surface of the soil dries, with any water left in the saucer poured off.",
+        "note_ar": "النخل الداخلي عايز سقية كويسة لما سطح التربة ينشف، وبعدها اكب أي مية فاضلة في الطبق.",
         "light_en": "bright indirect light",
         "light_ar": "ضوء ساطع غير مباشر",
         "soil_en": "loam, well drained",
@@ -201,8 +206,9 @@ PLANTS: dict[str, dict] = {
     "philodendron": {
         "en": ["philodendron", "pothos golden", "heartleaf philodendron"],
         "ar": ["فيلودندرون", "الفيلودندرون"],
-        "note_en": "Philodendron likes lightly moist soil and a moss pole to climb; water when the top 3 cm dries.",
-        "note_ar": "الفيلودندرون يحب تربة رطبة قليلاً وعموداً ليتسلق؛ اسقِ عندما تجف أول 3 سم.",
+        # Water: Clemson HGIC, "Water frequently enough to keep the soil evenly moist, but not soggy."
+        "note_en": "Philodendron likes soil kept evenly moist but never soggy, and a moss pole to climb.",
+        "note_ar": "الفلودندرون عايز تربة رطبة بالتساوي بس مش غرقانة، وعمود موس يتسلقه.",
         "light_en": "bright indirect light",
         "light_ar": "ضوء ساطع غير مباشر",
         "soil_en": "loam, moist but well drained",

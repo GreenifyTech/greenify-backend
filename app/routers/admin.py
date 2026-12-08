@@ -6,6 +6,22 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_admin
+from app.schemas.support import (
+    ReplyCreate,
+    ReplyResponse,
+    TicketDetailResponse,
+    TicketResponse,
+    TicketStatusUpdate,
+)
+from app.services.support_service import (
+    add_reply,
+    admin_list_tickets,
+    admin_set_status,
+    get_ticket,
+    reply_out,
+    ticket_detail,
+    ticket_out,
+)
 from app.database import get_db
 from app.models.user import User
 from app.schemas.order import OrderResponse
@@ -173,3 +189,48 @@ def sellers(
         }
         for user, count in rows
     ]
+
+
+@router.get("/support/tickets", response_model=list[TicketResponse])
+def admin_support_tickets(
+    status: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    tickets = admin_list_tickets(db, status, q, limit)
+    return [ticket_out(ticket, admin) for ticket in tickets]
+
+
+@router.get("/support/tickets/{ticket_id}", response_model=TicketDetailResponse)
+def admin_support_ticket(
+    ticket_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    return ticket_detail(get_ticket(db, admin, ticket_id), admin)
+
+
+@router.patch("/support/tickets/{ticket_id}/status", response_model=TicketResponse)
+def admin_support_ticket_status(
+    ticket_id: int,
+    payload: TicketStatusUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    return ticket_out(admin_set_status(db, admin, ticket_id, payload.status), admin)
+
+
+@router.post(
+    "/support/tickets/{ticket_id}/replies",
+    response_model=ReplyResponse,
+    status_code=201,
+)
+def admin_support_ticket_reply(
+    ticket_id: int,
+    payload: ReplyCreate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    return reply_out(add_reply(db, admin, ticket_id, payload.body), admin)

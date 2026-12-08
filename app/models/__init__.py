@@ -12,6 +12,7 @@ from .plant_knowledge import PlantKnowledge, DiseaseInfo
 from .analytics_logs import SearchLog, DiagnosticLog
 from .notification import Notification
 from .review import Review
+from .support import SupportReply, SupportTicket
 
 __all__ = [
     "AIConsultation",
@@ -31,4 +32,6 @@ __all__ = [
     "DiagnosticLog",
     "Notification",
     "Review",
+    "SupportTicket",
+    "SupportReply",
 ]

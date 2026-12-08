@@ -63,13 +63,13 @@ def _revenue(orders) -> float:
     return _money(sum(float(o.total_amount or 0) for o in orders))
 
 
-def _sessions_in(db: Session, start: datetime, end: datetime) -> int:
-    return (
-        db.query(func.count(func.distinct(AnalyticsEvent.session_id)))
-        .filter(AnalyticsEvent.created_at >= start, AnalyticsEvent.created_at < end)
-        .scalar()
-        or 0
+def _sessions_in(db: Session, start: datetime, end: datetime, real_only: bool = True) -> int:
+    query = db.query(func.count(func.distinct(AnalyticsEvent.session_id))).filter(
+        AnalyticsEvent.created_at >= start, AnalyticsEvent.created_at < end
     )
+    if real_only:
+        query = query.filter(AnalyticsEvent.is_sample.is_(False))
+    return query.scalar() or 0
 
 
 def _figure(current, previous, orders_in_period: int) -> dict:
@@ -84,7 +84,14 @@ def _figure(current, previous, orders_in_period: int) -> dict:
     return {"value": current, "previous": previous, "change_pct": _pct_change(current, previous), "reason": None}
 
 
-def build_dashboard(db: Session, window: str = "30d") -> dict:
+def build_dashboard(db: Session, window: str = "30d", include_sample: bool = False) -> dict:
+    """The dashboard, built from real rows unless sample data is asked for.
+
+    Sample rows are demo traffic. They are never counted into the figures by
+    default, because a number that quietly includes them is a number nobody can
+    trust. When they are counted, the response says so and the screen says so.
+    """
+    real_only = not include_sample
     days = _window_days(window)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     start = now - timedelta(days=days)
@@ -100,8 +107,8 @@ def build_dashboard(db: Session, window: str = "30d") -> dict:
     aov = round(revenue / count, 2) if count else 0.0
     prev_aov = round(prev_revenue / prev_count, 2) if prev_count else 0.0
 
-    sessions = _sessions_in(db, start, now)
-    prev_sessions = _sessions_in(db, prev_start, start)
+    sessions = _sessions_in(db, start, now, real_only)
+    prev_sessions = _sessions_in(db, prev_start, start, real_only)
 
     # A rate needs enough orders to divide by; below that it is withheld.
     conversion = None
@@ -171,16 +178,14 @@ def build_dashboard(db: Session, window: str = "30d") -> dict:
 
     # Funnel: one stage per event type, counted in distinct sessions.
     def stage_sessions(event_type: str) -> int:
-        return (
-            db.query(func.count(func.distinct(AnalyticsEvent.session_id)))
-            .filter(
-                AnalyticsEvent.event_type == event_type,
-                AnalyticsEvent.created_at >= start,
-                AnalyticsEvent.created_at < now,
-            )
-            .scalar()
-            or 0
+        query = db.query(func.count(func.distinct(AnalyticsEvent.session_id))).filter(
+            AnalyticsEvent.event_type == event_type,
+            AnalyticsEvent.created_at >= start,
+            AnalyticsEvent.created_at < now,
         )
+        if real_only:
+            query = query.filter(AnalyticsEvent.is_sample.is_(False))
+        return query.scalar() or 0
 
     funnel_counts = [
         ("sessions", sessions),
@@ -261,14 +266,20 @@ def build_dashboard(db: Session, window: str = "30d") -> dict:
     # When orders exist but no visit was ever recorded, the rail reads as broken
     # unless the screen can say when tracking began. That date comes from the
     # first event ever stored, not from the window.
-    tracking_since = db.query(func.min(AnalyticsEvent.created_at)).scalar()
+    since_query = db.query(func.min(AnalyticsEvent.created_at))
+    if real_only:
+        since_query = since_query.filter(AnalyticsEvent.is_sample.is_(False))
+    tracking_since = since_query.scalar()
 
-    sample_rows = (
+    # What sample data exists, and whether this answer counted it. The screen
+    # needs both: a toggle that does nothing is worse than no toggle.
+    sample_in_window = (
         db.query(func.count(AnalyticsEvent.id))
         .filter(AnalyticsEvent.is_sample.is_(True), AnalyticsEvent.created_at >= start)
         .scalar()
         or 0
     )
+    sample_available = db.query(func.count(AnalyticsEvent.id)).filter(AnalyticsEvent.is_sample.is_(True)).scalar() or 0
 
     return {
         "window": {"key": window, "days": days, "start": start.isoformat(), "end": now.isoformat()},
@@ -308,5 +319,9 @@ def build_dashboard(db: Session, window: str = "30d") -> dict:
         "movers": {"top": top, "slow": slow, "ranked": ranked},
         "tracking": {"since": tracking_since.isoformat() if tracking_since else None},
         "thresholds": THRESHOLDS,
-        "sample": sample_rows > 0,
+        "sample": {
+            "included": include_sample,
+            "rows_in_window": sample_in_window,
+            "rows_available": sample_available,
+        },
     }

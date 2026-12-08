@@ -113,8 +113,35 @@ def test_the_funnel_counts_sessions_not_events(db):
     assert cart["reason"] == "needs_funnel_sessions"
 
 
-def test_sample_rows_are_visible_to_the_endpoint(db):
-    _seed(db, orders_now=1, orders_before=0)
-    db.add(AnalyticsEvent(session_id="sess-sample01", event_type="product_view", is_sample=True))
+def test_a_sample_row_does_not_change_a_real_figure_until_it_is_asked_for(db):
+    """Off by default: a demo row leaves every real number where it was. Asked
+    for: it counts, and the answer says the figures include sample data."""
+    _seed(db, orders_now=25, orders_before=25)
+    now = datetime.utcnow()
+    db.add(AnalyticsEvent(session_id="sess-real0001", event_type="product_view",
+                          created_at=now - timedelta(hours=3)))
     db.commit()
-    assert build_dashboard(db, "30d")["sample"] is True
+
+    real = build_dashboard(db, "30d")
+    real_sessions = real["figures"]["sessions"]["value"]
+    real_views = {row["stage"]: row["count"] for row in real["funnel"]}["product_views"]
+    assert real["sample"]["included"] is False
+    assert real["sample"]["rows_available"] == 0
+
+    db.add(AnalyticsEvent(session_id="sess-sample01", event_type="product_view", is_sample=True,
+                          created_at=now - timedelta(hours=2)))
+    db.add(AnalyticsEvent(session_id="sess-sample02", event_type="product_view", is_sample=True,
+                          created_at=now - timedelta(hours=2)))
+    db.commit()
+
+    still_real = build_dashboard(db, "30d")
+    assert still_real["figures"]["sessions"]["value"] == real_sessions
+    assert {row["stage"]: row["count"] for row in still_real["funnel"]}["product_views"] == real_views
+    assert still_real["sample"]["included"] is False
+    assert still_real["sample"]["rows_available"] == 2
+    assert still_real["sample"]["rows_in_window"] == 2
+
+    mixed = build_dashboard(db, "30d", include_sample=True)
+    assert mixed["figures"]["sessions"]["value"] == real_sessions + 2
+    assert {row["stage"]: row["count"] for row in mixed["funnel"]}["product_views"] == real_views + 2
+    assert mixed["sample"]["included"] is True

@@ -46,8 +46,9 @@ PLANTS: dict[str, dict] = {
     "pothos": {
         "en": ["pothos", "devil's ivy", "money plant", "golden pothos"],
         "ar": ["بوتس", "البوتس", "لبلاب"],
-        "note_en": "Pothos forgives missed waterings. Water when the top half of the soil is dry, about every 7-10 days in summer and 2-3 weeks in winter.",
-        "note_ar": "البوتس يتحمل تأخير الري. اسقِ عندما يجف نصف التربة العلوي، أي كل 7 إلى 10 أيام صيفاً و2 إلى 3 أسابيع شتاءً.",
+        # Water: Clemson HGIC, "Soil should be allowed to dry between each watering."
+        "note_en": "Pothos forgives missed waterings. Let the soil dry between waterings, then water thoroughly so the water reaches all the roots.",
+        "note_ar": "البوتس بيتحمل لو فاتتك سقية. سيب التربة تنشف بين السقية والتانية، ولما تسقي اسقي كويس لحد ما المية توصل لكل الجذور.",
         "light_en": "low to bright indirect light; variegation fades in deep shade",
         "light_ar": "من الإضاءة المنخفضة إلى الساطعة غير المباشرة، والتبرقش يبهت في الظل العميق",
         "soil_en": "loam-based compost, moist but well drained",
@@ -82,8 +83,9 @@ PLANTS: dict[str, dict] = {
     "peace_lily": {
         "en": ["peace lily", "spathiphyllum"],
         "ar": ["زنبق السلام", "سباثيفيلوم", "الزنبق الأبيض"],
-        "note_en": "Peace lily droops when thirsty and recovers within hours of watering. Keep the soil lightly moist, not wet, and away from direct sun.",
-        "note_ar": "زنبق السلام يذبل عند العطش ويعود خلال ساعات من الري. أبقِ التربة رطبة قليلاً لا غارقة، وبعيداً عن الشمس المباشرة.",
+        # Water: Clemson HGIC, "Soil should be kept moist but not soggy and allowed to dry out slightly between waterings."
+        "note_en": "Peace lily wants soil kept moist but not soggy, allowed to dry out slightly between waterings. Use room temperature water, and never let it sit in a saucer of excess water.",
+        "note_ar": "زنبق السلام عايز تربة رطبة على طول بس مش غرقانة، وتنشف شوية بين السقية والتانية. اسقي بمية بحرارة الغرفة ومتسيبهوش قاعد في طبق فيه مية زيادة.",
         "light_en": "medium indirect light; direct sun scorches the leaves",
         "light_ar": "ضوء غير مباشر متوسط، والشمس المباشرة تحرق الأوراق",
         "soil_en": "loam and sand, moist but well drained",
@@ -186,8 +188,9 @@ PLANTS: dict[str, dict] = {
     "spider_plant": {
         "en": ["spider plant", "chlorophytum"],
         "ar": ["كلوروفيتوم", "نبات العنكبوت"],
-        "note_en": "Spider plant is forgiving: water when the top 2-3 cm dries, and it will tell you when it wants more light by losing its stripes.",
-        "note_ar": "الكلوروفيتوم متسامح: اسقِ عندما يجف أول 2 إلى 3 سم، وسيخبرك بحاجته للمزيد من الضوء بفقدان خطوطه.",
+        # Water: Clemson HGIC, "Spider plants should be allowed to dry out briefly between waterings."
+        "note_en": "Spider plant is forgiving: let it dry out briefly between waterings, and it will tell you when it wants more light by losing its stripes.",
+        "note_ar": "الكلوروفيتوم متسامح: سيبه ينشف شوية بين السقية والتانية، وهو هيقولك لما يحتاج ضوء أكتر بفقدان خطوطه.",
         "light_en": "bright indirect light",
         "light_ar": "ضوء ساطع غير مباشر",
         "soil_en": "loam and sand, well drained",

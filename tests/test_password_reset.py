@@ -170,3 +170,33 @@ def test_a_registered_address_whose_mail_fails_is_not_told_a_code_was_sent(clien
     answer = client.post("/api/auth/password-reset/request", json={"email": "buyer@example.com"})
     assert answer.json()["status"] == "cannot_send"
     assert answer.json()["delivery"] is False
+
+
+def test_a_send_that_marks_the_mailbox_down_leaves_no_code_behind(client, monkeypatch):
+    """The real send marks the mailbox down and commits that mark.
+
+    A code row written before the attempt would ride along with that commit, and
+    the next request inside the resend window would answer "sent" for a code
+    nobody received. Found by capturing the screen against the real service.
+    """
+    db = SessionLocal()
+    db.add(MailCredential(refresh_token="t", sender="greenify.eg@gmail.com"))
+    db.commit()
+    db.query(PasswordResetCode).delete()
+    db.commit()
+    db.close()
+
+    def failing_send(db, to, code):
+        mail_service.mark_down(db, "the refresh token was refused")
+        raise mail_service.MailNotConfigured("refused")
+
+    monkeypatch.setattr(mail_service, "send_reset_code", failing_send)
+    first = client.post("/api/auth/forgot-password", json={"email": "buyer@example.com"})
+    assert first.json()["status"] == "cannot_send"
+
+    db = SessionLocal()
+    assert db.query(PasswordResetCode).count() == 0
+    db.close()
+
+    second = client.post("/api/auth/forgot-password", json={"email": "buyer@example.com"})
+    assert second.json()["status"] == "cannot_send", "a failed send must not turn into 'sent' on retry"

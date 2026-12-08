@@ -217,19 +217,22 @@ def request_password_reset(db: Session, email) -> dict:
         )
         if recent is None:
             code = f"{secrets.randbelow(1000000):06d}"
-            row = PasswordResetCode(
-                user_id=user.id,
-                code_hash=hash_password(code),
-                expires_at=_now() + timedelta(minutes=RESET_CODE_TTL_MINUTES),
-                attempts=0,
-            )
-            db.add(row)
-            db.flush()
+            # Send first, store second. A failed send can mark the mailbox down and
+            # commit that mark, so a row written before the attempt would survive the
+            # failure and make the next attempt answer "sent" for a code nobody got.
             try:
                 mail_service.send_reset_code(db, key, code)
             except mail_service.MailNotConfigured:
                 db.rollback()
                 return _reset_unavailable()
+            db.add(
+                PasswordResetCode(
+                    user_id=user.id,
+                    code_hash=hash_password(code),
+                    expires_at=_now() + timedelta(minutes=RESET_CODE_TTL_MINUTES),
+                    attempts=0,
+                )
+            )
             db.commit()
 
     return {"status": "sent", "delivery": True, "expires_minutes": RESET_CODE_TTL_MINUTES}

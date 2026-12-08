@@ -12,7 +12,7 @@ services:
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
-        value: 3.11.9
+        value: 3.12.7
       - key: DEBUG
         value: "false"
       # Generated once by Render and never shown again. Rotating it signs

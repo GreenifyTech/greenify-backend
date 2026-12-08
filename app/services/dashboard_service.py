@@ -125,8 +125,12 @@ def build_dashboard(db: Session, window: str = "30d") -> dict:
 
     # Trend: one row per day in the window, zeros kept, because a gap is a fact.
     daily = {}
-    for offset in range(days):
-        day = (start + timedelta(days=offset)).date()
+    # Both ends inclusive: a bucket list that stops at yesterday silently drops
+    # today's orders, which is exactly the day a person is looking at.
+    first_day = start.date()
+    last_day = now.date()
+    for offset in range((last_day - first_day).days + 1):
+        day = first_day + timedelta(days=offset)
         daily[day] = {"date": day.isoformat(), "revenue": 0.0, "orders": 0}
     for order in current_orders:
         day = order.created_at.date()

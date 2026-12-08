@@ -180,7 +180,18 @@ def _now() -> datetime:
 
 
 def _reset_unavailable() -> dict:
-    return {"status": "unavailable", "delivery": False, "expires_minutes": None}
+    """The shop cannot send a code.
+
+    Separate from "no account with that address", because a person who typed a
+    typo and a person whose shop has no mailbox connected need different next
+    steps, and one shrug for both is what sent a customer to support tonight
+    with no idea which had happened.
+    """
+    return {"status": "cannot_send", "delivery": False, "expires_minutes": None}
+
+
+def _reset_no_account() -> dict:
+    return {"status": "no_account", "delivery": False, "expires_minutes": None}
 
 
 def request_password_reset(db: Session, email) -> dict:
@@ -195,6 +206,8 @@ def request_password_reset(db: Session, email) -> dict:
         return _reset_unavailable()
 
     user = db.query(User).filter(User.email == key).first()
+    if user is None:
+        return _reset_no_account()
     if user is not None:
         cutoff = _now() - timedelta(seconds=RESET_CODE_RESEND_SECONDS)
         recent = (
@@ -219,7 +232,7 @@ def request_password_reset(db: Session, email) -> dict:
                 return _reset_unavailable()
             db.commit()
 
-    return {"status": "accepted", "delivery": True, "expires_minutes": RESET_CODE_TTL_MINUTES}
+    return {"status": "sent", "delivery": True, "expires_minutes": RESET_CODE_TTL_MINUTES}
 
 
 def confirm_password_reset(db: Session, email, code: str, new_password: str) -> dict:

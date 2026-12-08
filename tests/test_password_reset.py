@@ -45,7 +45,7 @@ def test_no_transport_refuses_and_creates_nothing(client, monkeypatch):
     # The same words either way: the answer must not reveal who has an account.
     assert known.json() == unknown.json()
     assert known.json()["delivery"] is False
-    assert known.json()["status"] == "unavailable"
+    assert known.json()["status"] == "cannot_send"
     assert _code_rows() == 0
 
 
@@ -133,3 +133,40 @@ def test_a_failed_send_stores_no_code(client, monkeypatch):
     assert response.status_code == 200
     assert response.json()["delivery"] is False
     assert _code_rows() == 0
+
+
+def test_the_three_answers_are_different_once_mail_is_configured(client, monkeypatch):
+    """Registered, unregistered, and registered-but-unsendable are three states.
+
+    Before this, all three read the same, which is what sent a customer to the
+    contact page with no idea whether he had typed his address wrong or the shop
+    was broken. The owner accepted the enumeration tradeoff for these two.
+    """
+    monkeypatch.setattr(mail_service, "can_send", lambda db: True)
+    monkeypatch.setattr(mail_service, "send_reset_code", lambda db, to, code: None)
+
+    sent = client.post("/api/auth/password-reset/request", json={"email": "buyer@example.com"})
+    assert sent.json()["status"] == "sent"
+    assert sent.json()["delivery"] is True
+
+    missing = client.post("/api/auth/password-reset/request", json={"email": "nobody@example.com"})
+    assert missing.json()["status"] == "no_account"
+    assert missing.json()["delivery"] is False
+
+
+def test_a_registered_address_whose_mail_fails_is_not_told_a_code_was_sent(client, monkeypatch):
+    monkeypatch.setattr(mail_service, "can_send", lambda db: True)
+
+    def refuse(db, to, code):
+        raise mail_service.MailNotConfigured("provider refused")
+
+    monkeypatch.setattr(mail_service, "send_reset_code", refuse)
+    # A code from the previous test is still inside the resend window, and while
+    # one is, no send is attempted at all: clear it so this tests the failure.
+    db = SessionLocal()
+    db.query(PasswordResetCode).delete()
+    db.commit()
+    db.close()
+    answer = client.post("/api/auth/password-reset/request", json={"email": "buyer@example.com"})
+    assert answer.json()["status"] == "cannot_send"
+    assert answer.json()["delivery"] is False

@@ -6,6 +6,7 @@ built from rows that exist, and an empty report carries the reason it is empty
 instead of a zero, because a zero reads as "nobody did this" when the truth is
 often "nothing has been recorded yet".
 """
+import re
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func
@@ -58,28 +59,65 @@ def top_products(db: Session, window: str = "30d", limit: int = 6) -> dict:
     }
 
 
-def recent_diagnoses(db: Session, window: str = "30d", limit: int = 6) -> dict:
+def _condition(value: str) -> str:
+    """The condition as the card groups it.
+
+    The stored answer carries a bracketed marker recording why it came out the
+    way it did ("[timeout]", "[no_key]"): that is a fact about the doctor's
+    plumbing, not about the plant, so it is stripped before grouping or one
+    complaint becomes three rows. The model path also writes some labels in
+    lower case, so the first letter is raised. Both are display-time fixes and
+    lose nothing: the stored row is untouched.
+    """
+    text = (value or "").strip()
+    marker = re.search(r"\[([^\]]+)\]", text)
+    if marker:
+        text = text[: marker.start()].strip()
+    if not text:
+        return ""
+    return text[0].upper() + text[1:]
+
+
+def question_groups(db: Session, window: str = "30d", limit: int = 6) -> dict:
+    """What people asked about, grouped by what the doctor matched.
+
+    Percentages over raw free text would be meaningless: the same complaint
+    arrives in Arabic and English, with typos and in five different wordings.
+    The matched answer is already structured, so the group is the condition and
+    the free text is only ever the example shown under it.
+    """
     start = _start(window)
-    total = db.query(func.count(DiagnosticLog.id)).filter(DiagnosticLog.created_at >= start).scalar() or 0
     rows = (
-        db.query(DiagnosticLog)
+        db.query(DiagnosticLog.symptoms, DiagnosticLog.detected_disease)
         .filter(DiagnosticLog.created_at >= start)
-        .order_by(DiagnosticLog.created_at.desc())
-        .limit(limit)
         .all()
     )
-    return {
-        "total": int(total),
-        "rows": [
+    total = len(rows)
+    if not total:
+        return {"total": 0, "groups": [], "reason": "no_diagnoses_yet"}
+
+    buckets: dict[str, dict] = {}
+    for symptoms, disease in rows:
+        condition = _condition(disease) or "no_match"
+        bucket = buckets.setdefault(condition, {"count": 0, "wordings": {}})
+        bucket["count"] += 1
+        wording = (symptoms or "").strip()
+        if wording:
+            bucket["wordings"][wording] = bucket["wordings"].get(wording, 0) + 1
+
+    groups = []
+    for condition, bucket in sorted(buckets.items(), key=lambda item: -item[1]["count"]):
+        example = max(bucket["wordings"].items(), key=lambda item: item[1])[0] if bucket["wordings"] else ""
+        groups.append(
             {
-                "asked": (row.symptoms or "").strip()[:160],
-                "answer": row.detected_disease or "",
-                "at": row.created_at.isoformat() if row.created_at else None,
+                "condition": condition,
+                "no_match": condition == "no_match",
+                "count": bucket["count"],
+                "share": round(bucket["count"] / total * 100, 1),
+                "example": example,
             }
-            for row in rows
-        ],
-        "reason": None if total else "no_diagnoses_yet",
-    }
+        )
+    return {"total": total, "groups": groups[:limit], "reason": None}
 
 
 def build_reports(db: Session, window: str = "30d") -> dict:
@@ -87,5 +125,5 @@ def build_reports(db: Session, window: str = "30d") -> dict:
         "window": window,
         "searches": top_searches(db, window),
         "products": top_products(db, window),
-        "diagnoses": recent_diagnoses(db, window),
+        "questions": question_groups(db, window),
     }

@@ -51,7 +51,8 @@ def test_an_empty_report_says_why_it_is_empty(client):
     assert body["searches"]["rows"] == []
     assert body["searches"]["reason"] == "no_searches_yet"
     assert body["products"]["reason"] == "no_orders_yet"
-    assert body["diagnoses"]["reason"] == "no_diagnoses_yet"
+    assert body["questions"]["reason"] == "no_diagnoses_yet"
+    assert body["questions"]["total"] == 0
 
 
 def test_a_shop_search_is_recorded_and_counted(client):
@@ -100,10 +101,48 @@ def test_what_sold_and_what_the_doctor_was_asked(client):
     body = client.get("/api/admin/dashboard/reports", headers=headers).json()
     assert body["products"]["rows"][0]["name"] == "Mint"
     assert body["products"]["rows"][0]["units"] == 3
-    assert body["diagnoses"]["total"] == 1
-    assert body["diagnoses"]["rows"][0]["asked"].startswith("yellow leaves")
+    assert body["questions"]["total"] == 1
+    assert body["questions"]["groups"][0]["condition"] == "Yellowing leaves (chlorosis)"
+    assert body["questions"]["groups"][0]["share"] == 100.0
 
 
 def test_a_customer_cannot_read_the_reports(client):
     headers = login(client, CUSTOMER)
     assert client.get("/api/admin/dashboard/reports", headers=headers).status_code in (401, 403)
+
+
+def test_questions_are_grouped_by_the_matched_answer_not_the_words_typed(client):
+    """One complaint written five ways, with the doctor's reason markers on some
+    rows, is one row in the report with an example under it."""
+    db = SessionLocal()
+    try:
+        for wording, label in [
+            ("My pothos leaves are turning yellow and the soil stays wet", "Yellowing leaves (chlorosis) [timeout]"),
+            ("My pothos leaves are turning yellow and the soil stays wet", "Yellowing leaves (chlorosis) [no_key]"),
+            ("My pothos leaves are turning yellow", "Yellowing leaves (chlorosis) [no_key]"),
+            ("اوراق البوتس بتصفر", "Yellowing leaves (chlorosis)"),
+            ("Why are my monstera leaves getting brown crispy edges", "Brown tips or scorched edges [timeout]"),
+            ("root rot", "root rot"),
+            ("اخبارك", ""),
+        ]:
+            db.add(DiagnosticLog(symptoms=wording, detected_disease=label))
+        db.commit()
+    finally:
+        db.close()
+
+    headers = login(client, ADMIN)
+    body = client.get("/api/admin/dashboard/reports", headers=headers).json()["questions"]
+    total = body["total"]
+    assert total == 8  # the one from the earlier test plus these seven
+    groups = {row["condition"]: row for row in body["groups"]}
+    # The marker is stripped, so four rows are one condition and not three.
+    assert "Yellowing leaves (chlorosis)" in groups
+    assert not any("[timeout]" in name or "[no_key]" in name for name in groups)
+    chlorosis = groups["Yellowing leaves (chlorosis)"]
+    assert chlorosis["count"] == 5  # four here plus the one the earlier test logged
+    assert chlorosis["example"] == "My pothos leaves are turning yellow and the soil stays wet"
+    assert chlorosis["share"] == round(5 / total * 100, 1)
+    # A model-written lower-case label is raised, and chatter lands in no_match.
+    assert "Root rot" in groups
+    assert groups["no_match"]["no_match"] is True
+    assert groups["no_match"]["example"] == "اخبارك"

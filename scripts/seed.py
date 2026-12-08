@@ -52,6 +52,18 @@ from app.models.user import User
 # database returns first.
 FEATURED = ("monstera", "snake-plant", "pothos")
 
+# Four product photos are served from Cloudinary instead of the repo, because
+# the originals they replace were wrong in ways a caption cannot fix: a stock
+# watermark, a blotch painted on the spathe, a second species in a frame the
+# card calls one plant, and a Philodendron that is not the hederaceum the record
+# describes. Licence and photographer for each are in the frontend credits.
+PHOTO_URL = {
+    "zz": "https://res.cloudinary.com/dvbpoxaae/image/upload/f_auto,q_auto,w_1200,h_900,c_fill,g_auto/v1796757856/c-zz-1_q7oxlq.jpg",
+    "peace-lily": "https://res.cloudinary.com/dvbpoxaae/image/upload/f_auto,q_auto,w_1200,h_900,c_fill,g_auto/v1796757857/b-peace-lily-0_zvqjmq.jpg",
+    "snake-plant": "https://res.cloudinary.com/dvbpoxaae/image/upload/f_auto,q_auto,w_1200,h_900,c_fill,g_auto/v1796757817/b-snake-plant-1_upbbwf.jpg",
+    "philodendron": "https://res.cloudinary.com/dvbpoxaae/image/upload/f_auto,q_auto,w_1200,h_900,c_fill,g_auto/v1796757932/d-philodendron-0_wijt07.jpg",
+}
+
 NURSERIES = [
     ("seller2", "Nile Nursery", "Cairo", "Houseplants, palms and everyday care."),
     ("seller1", "Green Valley Farm", "Giza", "Roses, cutting tools and gloves."),
@@ -160,7 +172,7 @@ def main(reset: bool = False):
                 ptype = "PLANT" if cname == "Plants" else "SUPPLY"
                 db.add(Product(
                     category_id=cat.id, name=name, name_ar=name_ar, price=price, stock=stock, slug=slug,
-                    image_url=f"/images/products/{slug}.webp" if ptype == "PLANT" else None,
+                    image_url=PHOTO_URL.get(slug) or (f"/images/products/{slug}.webp" if ptype == "PLANT" else None),
                     description=desc, description_ar=desc_ar, is_featured=slug in FEATURED,
                     seller_id=nursery_ids[nursery],
                     search_text=build_search_text(name, name_ar, desc, desc_ar, cname, cname_ar),

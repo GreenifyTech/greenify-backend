@@ -4,6 +4,7 @@ Every figure here comes from a query. The thresholds live in this module rather
 than in the screen, so a rate that cannot be supported is never returned as a
 number that the UI could print: it comes back as None with the reason.
 """
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -28,6 +29,12 @@ THRESHOLDS = {
 WINDOWS = {"7d": 7, "30d": 30, "90d": 90}
 
 PAID_STATUSES = ("pending", "confirmed", "processing", "shipped", "delivered")
+
+# How the trend block is drawn, decided here so the screen never has to judge.
+# A line asserts continuity between days; with a handful of active days that is
+# false, so the block counts the orders instead of charting them.
+LIST_MAX_ACTIVE_DAYS = 5
+LIST_ROWS = 10
 
 
 def _window_days(value: str) -> int:
@@ -139,6 +146,28 @@ def build_dashboard(db: Session, window: str = "30d") -> dict:
             daily[day]["orders"] += 1
     trend = list(daily.values())
     days_with_data = sum(1 for row in trend if row["orders"] > 0)
+
+    # The ladder: count the events, then bars, then the line. Two thirds of the
+    # window is 5 of 7, 20 of 30, 60 of 90.
+    line_from = math.ceil(days * 2 / 3)
+    if days_with_data == 0:
+        view = "empty"
+    elif days_with_data >= line_from:
+        view = "line"
+    elif days_with_data <= LIST_MAX_ACTIVE_DAYS:
+        view = "list"
+    else:
+        view = "bars"
+    first_active = next((row["date"] for row in trend if row["orders"] > 0), None)
+    listed_orders = [
+        {
+            "id": order.id,
+            "date": order.created_at.date().isoformat(),
+            "at": order.created_at.isoformat(),
+            "amount": _money(order.total_amount),
+        }
+        for order in sorted(current_orders, key=lambda o: o.created_at, reverse=True)[:LIST_ROWS]
+    ]
 
     # Funnel: one stage per event type, counted in distinct sessions.
     def stage_sessions(event_type: str) -> int:
@@ -258,6 +287,16 @@ def build_dashboard(db: Session, window: str = "30d") -> dict:
             "repeat_rate": {"value": repeat_rate, "previous": None, "change_pct": None, "reason": repeat_reason},
         },
         "trend": trend,
+        "trend_view": {
+            "state": view,
+            "active_days": days_with_data,
+            "window_days": days,
+            "line_from": line_from,
+            "first_active": first_active,
+            "orders": listed_orders,
+            "orders_total": count,
+            "list_limit": LIST_ROWS,
+        },
         "sparkline_ready": days_with_data >= THRESHOLDS["sparkline_days"],
         "funnel": funnel,
         "mix": mix,

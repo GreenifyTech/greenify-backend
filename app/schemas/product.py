@@ -109,13 +109,22 @@ class ProductUpdate(BaseModel):
 
 
 class CareFacts(BaseModel):
-    """Per-species facts only. Light and water are the two that exist."""
+    """Per-species facts, each quoted from the species' RHS profile.
+
+    Soil and final size are optional because a species whose sourced size needs
+    more than a clause of condition gets no size line at all rather than a number
+    the source did not give.
+    """
 
     plant_slug: str
     light_en: str
     light_ar: str
     water_en: str
     water_ar: str
+    soil_en: str | None = None
+    soil_ar: str | None = None
+    size_en: str | None = None
+    size_ar: str | None = None
 
 
 class ProductResponse(BaseModel):

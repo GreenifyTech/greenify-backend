@@ -1,11 +1,13 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
 from app.database import get_db
 from app.models.user import User
-from app.schemas.bouquet import BouquetCreate, BouquetResponse
-from app.services.bouquet_service import create_bouquet, delete_bouquet, list_my_bouquets
+from app.schemas.bouquet import BouquetCreate, BouquetQuote, BouquetQuoteRequest, BouquetResponse
+from app.services.bouquet_service import calculate_price, create_bouquet, delete_bouquet, list_my_bouquets
 from app.services.cloudinary_service import upload_image
 
 router = APIRouter(prefix="/api/bouquets", tags=["Bouquet Builder"])
@@ -18,6 +20,15 @@ def bouquets_create(
     user: User = Depends(get_current_user),
 ):
     return create_bouquet(db=db, user=user, payload=payload)
+
+
+@router.post("/quote", response_model=BouquetQuote)
+def bouquets_quote(payload: BouquetQuoteRequest):
+    """The same price the order will be created with, so the screen cannot lie."""
+    quantity = max(1, payload.total_quantity)
+    total = calculate_price(payload.flower_types, quantity)
+    per_stem = (total / quantity).quantize(Decimal("0.01")) if quantity else total
+    return {"total": total, "per_stem": per_stem}
 
 
 @router.post("/reference-image")

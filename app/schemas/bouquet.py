@@ -37,6 +37,16 @@ class BouquetCreate(BaseModel):
         return values
 
 
+class BouquetQuoteRequest(BaseModel):
+    flower_types: List[str] = Field(max_length=20)
+    total_quantity: int = 1
+
+
+class BouquetQuote(BaseModel):
+    total: Decimal
+    per_stem: Decimal
+
+
 class BouquetResponse(BaseModel):
     id: int
     name: str

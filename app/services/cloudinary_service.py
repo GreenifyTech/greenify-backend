@@ -5,16 +5,27 @@ from fastapi import UploadFile
 import cloudinary
 import cloudinary.uploader
 
+
+def _credentials() -> dict:
+    """The documented names win; the older short names still work.
+
+    .env.example has always listed CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and
+    CLOUDINARY_API_SECRET while this module read CLOUD_NAME, API_KEY and
+    API_SECRET, so an upload would fail in production with no clue why. One set
+    is read here, with the legacy names as a fallback for older deployments.
+    """
+    return {
+        "cloud_name": os.getenv("CLOUDINARY_CLOUD_NAME") or os.getenv("CLOUD_NAME"),
+        "api_key": os.getenv("CLOUDINARY_API_KEY") or os.getenv("API_KEY"),
+        "api_secret": os.getenv("CLOUDINARY_API_SECRET") or os.getenv("API_SECRET"),
+    }
+
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/jpg"}
 ADMIN_MAX_SIZE = 5 * 1024 * 1024  # 5MB
 USER_MAX_SIZE = 2 * 1024 * 1024   # 2MB
 
 def upload_image(file: Union[bytes, UploadFile], is_admin: bool = False) -> dict:
-    cloudinary.config(
-        cloud_name=os.getenv("CLOUD_NAME"),
-        api_key=os.getenv("API_KEY"),
-        api_secret=os.getenv("API_SECRET")
-    )
+    cloudinary.config(**_credentials())
 
     max_size = ADMIN_MAX_SIZE if is_admin else USER_MAX_SIZE
 
@@ -57,11 +68,7 @@ def upload_image(file: Union[bytes, UploadFile], is_admin: bool = False) -> dict
         raise RuntimeError(f"Cloudinary upload failed: {str(e)}")
 
 def delete_image(public_id: str) -> None:
-    cloudinary.config(
-        cloud_name=os.getenv("CLOUD_NAME"),
-        api_key=os.getenv("API_KEY"),
-        api_secret=os.getenv("API_SECRET")
-    )
+    cloudinary.config(**_credentials())
     try:
         cloudinary.uploader.destroy(public_id)
     except Exception:

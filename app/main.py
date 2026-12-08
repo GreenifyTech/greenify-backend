@@ -24,12 +24,13 @@ app = FastAPI(
     redirect_slashes=False,
 )
 
-# CORS configuration
+# CORS: the deployed frontend comes from FRONTEND_URL, so moving the site to a
+# new origin is an environment change rather than a code change. Localhost stays
+# for development.
 allow_origins = list({
-    "https://greenify-frontend-five.vercel.app",
-    "https://greenify-frontend.vercel.app",
-    "http://localhost:5173",
     settings.frontend_url.rstrip("/"),
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
 })
 
 app.add_middleware(

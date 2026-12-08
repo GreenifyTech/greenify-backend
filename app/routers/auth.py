@@ -10,7 +10,12 @@ from app.services.auth_service import login_user, login_user_with_credentials, r
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 
-@router.post("/register", response_model=UserResponse, status_code=201)
+@router.post(
+    "/register",
+    response_model=UserResponse,
+    status_code=201,
+    dependencies=[Depends(rate_limit(5, 60, "register"))],
+)
 def register(payload: UserRegister, db: Session = Depends(get_db)):
     return register_user(db=db, payload=payload)
 

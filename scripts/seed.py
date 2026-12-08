@@ -74,7 +74,7 @@ CATS = {
         ("areca-palm", "Areca Palm", "نخيل أريكا", 340, 7, "Feathery fronds, the usual indoor palm.", "سعف ريشي، نخيل داخلي شائع.", "seller2"),
         ("philodendron", "Philodendron", "فيلودندرون", 165, 11, "Heart leaves on a climbing stem.", "أوراق قلبية على ساق متسلقة.", "seller2"),
         ("spider-plant", "Spider Plant", "نبات العنكبوت", 130, 20, "Arching striped leaves that send out plantlets.", "أوراق مقوسة مخططة تخرج نبيتات صغيرة.", "seller2"),
-        ("rose", "Rose Bush", "شجرة ورد", 195, 9, "Bush rose, flowers through the warm months.", "شجيرة ورد تزهر في الأشهر الدافئة.", "seller1"),
+        ("rose", "Iceberg Rose", "ورد آيسبرغ", 195, 9, "White double flowers, summer into autumn.", "زهور بيضاء مزدوجة من الصيف إلى الخريف.", "seller1"),
         ("cactus", "Golden Barrel Cactus", "صبار كروي", 180, 13, "Barrel cactus for sun and little water.", "صبار كروي يحب الشمس وقليل الماء.", "seller5"),
         ("fan-palm", "Lady Palm", "نخيل رابيس", 300, 2, "Fan-shaped fronds on clustered stems.", "سعف مروحي على سيقان متجمعة.", "seller5"),
     ],

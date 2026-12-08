@@ -57,8 +57,19 @@ class BouquetResponse(BaseModel):
     notes: Optional[str]
     reference_image_url: Optional[str] = None
     status: str
+    admin_note: Optional[str] = None
+    admin_replied_at: Optional[datetime] = None
     created_at: datetime
 
     class Config:
         from_attributes = True
+
+
+class BouquetAdminResponse(BouquetResponse):
+    customer_name: str
+    customer_email: str
+    customer_phone: Optional[str] = None
+    order_id: Optional[int] = None
+    order_status: Optional[str] = None
+    total_quantity: int
 

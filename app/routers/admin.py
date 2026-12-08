@@ -6,12 +6,20 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_admin
+from app.schemas.bouquet import BouquetAdminResponse
 from app.schemas.support import (
     ReplyCreate,
     ReplyResponse,
     TicketDetailResponse,
     TicketResponse,
     TicketStatusUpdate,
+)
+from app.services.bouquet_service import (
+    admin_bouquet_row,
+    admin_get_bouquet,
+    admin_list_bouquets,
+    admin_reply_bouquet,
+    admin_set_bouquet_status,
 )
 from app.services.support_service import (
     add_reply,
@@ -58,6 +66,14 @@ class UserActiveUpdate(BaseModel):
 
 class UserRoleSet(BaseModel):
     role: str
+
+
+class BouquetStatusUpdate(BaseModel):
+    status: str
+
+
+class BouquetReply(BaseModel):
+    message: str
 
 
 @router.get("/stats")
@@ -234,3 +250,43 @@ def admin_support_ticket_reply(
     admin: User = Depends(get_current_admin),
 ):
     return reply_out(add_reply(db, admin, ticket_id, payload.body), admin)
+
+
+@router.get("/bouquets", response_model=list[BouquetAdminResponse])
+def admin_bouquets(
+    status: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    return [admin_bouquet_row(db, row) for row in admin_list_bouquets(db, status, q, limit)]
+
+
+@router.get("/bouquets/{bouquet_id}", response_model=BouquetAdminResponse)
+def admin_bouquet(
+    bouquet_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    return admin_get_bouquet(db, bouquet_id)
+
+
+@router.patch("/bouquets/{bouquet_id}/status", response_model=BouquetAdminResponse)
+def admin_bouquet_status(
+    bouquet_id: int,
+    payload: BouquetStatusUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    return admin_set_bouquet_status(db, admin, bouquet_id, payload.status)
+
+
+@router.post("/bouquets/{bouquet_id}/reply", response_model=BouquetAdminResponse)
+def admin_bouquet_reply(
+    bouquet_id: int,
+    payload: BouquetReply,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    return admin_reply_bouquet(db, admin, bouquet_id, payload.message)

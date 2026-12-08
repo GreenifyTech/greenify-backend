@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import CheckConstraint, Column, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import text
 
@@ -31,8 +31,22 @@ class Bouquet(Base):
         nullable=False,
         server_default=text("'draft'"),
     )
+    # What the shop said back about this request, kept with the request so the
+    # customer reads the answer next to the bouquet they described.
+    admin_note = Column(Text, nullable=True)
+    admin_replied_at = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
+    )
     created_at = Column(
         DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
 
     user = relationship("User", back_populates="bouquets")
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('ordered','in_review','accepted','declined','ready')",
+            name="ck_bouquet_status",
+        ),
+    )

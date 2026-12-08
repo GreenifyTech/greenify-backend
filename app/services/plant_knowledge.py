@@ -22,9 +22,9 @@ PLANTS: dict[str, dict] = {
     "lady_palm": {
         "en": ["lady palm", "rhapis", "rhapis excelsa", "fan palm"],
         "ar": ["نخيل رابيس", "نخيل السيدة", "الرابيس"],
-        # Water: Clemson HGIC, "Water thoroughly when the surface of the soil dries, and discard the water in the saucer."
-        "note_en": "Lady palm is the palm that copes with dim rooms. Water it thoroughly when the surface of the soil dries, and pour off any water left in the saucer.",
-        "note_ar": "الليدي بالم هي النخلة اللي بتتحمل الأوض المعتمة. اسقيها كويس لما سطح التربة ينشف، واكب أي مية فاضلة في الطبق.",
+        # Water: Clemson HGIC indoor palms, "Water thoroughly when the surface of the soil dries, and discard the water in the saucer." Brown leaves: same page, "Browning of leaves can also be caused by dry air and/or lack of water."
+        "note_en": "Lady palm is the palm that copes with dim rooms. Water it thoroughly when the surface of the soil dries, and pour off any water left in the saucer; browning leaves indoors usually mean dry air or too little water.",
+        "note_ar": "الليدي بالم هي النخلة اللي بتتحمل الأوض المعتمة. اسقيها كويس لما سطح التربة ينشف، واكب أي مية فاضلة في الطبق، ولو الورق بيبني جوه فده غالباً هوا ناشف أو مية قليلة.",
         "light_en": "low to bright indirect light; the best palm for a shaded room",
         "light_ar": "من الإضاءة المنخفضة إلى الساطعة غير المباشرة، وأفضل نخيل لغرفة قليلة الضوء",
         "soil_en": "loam, well drained",
@@ -35,8 +35,9 @@ PLANTS: dict[str, dict] = {
     "monstera": {
         "en": ["monstera", "monstera deliciosa", "swiss cheese plant", "split leaf"],
         "ar": ["مونستيرا", "المونستيرا", "مونستيرة"],
-        "note_en": "Monstera drinks a lot in summer: water when the top 3-4 cm of soil is dry, roughly every 7-10 days, and much less in winter.",
-        "note_ar": "المونستيرا تشرب كثيراً في الصيف: اسقِ عندما تجف أول 3 إلى 4 سم من التربة، أي كل 7 إلى 10 أيام تقريباً، وأقل بكثير في الشتاء.",
+        # Water: Clemson HGIC (philodendron/pothos/monstera), "Monsteras can be grown like a tree philodendron" and "Water frequently enough to keep the soil evenly moist, but not soggy."
+        "note_en": "Monstera can be grown like a tree philodendron: keep the soil evenly moist but never soggy, and never let it stand in water.",
+        "note_ar": "المونستيرا بتتزرع زي الفيلودندرون: خلي التربة رطبة بالتساوي بس مش غرقانة، ومتسيبهاش قاعدة في مية.",
         "light_en": "bright indirect light; direct midday sun burns the leaves",
         "light_ar": "ضوء ساطع غير مباشر، والشمس المباشرة وقت الظهيرة تحرق الأوراق",
         "soil_en": "loam-based compost, moist but well drained",
@@ -60,8 +61,9 @@ PLANTS: dict[str, dict] = {
     "snake_plant": {
         "en": ["snake plant", "sansevieria", "sansevieria trifasciata", "mother in law"],
         "ar": ["سانسيفيريا", "السانسيفيريا", "نبات الأفعى", "جلد النمر"],
-        "note_en": "Snake plant rots from kindness: water every 2-3 weeks in summer and once every 4-6 weeks in winter, and never let water sit in the saucer.",
-        "note_ar": "السانسيفيريا تتعفن من كثرة الري: اسقِ كل 2 إلى 3 أسابيع صيفاً ومرة كل 4 إلى 6 أسابيع شتاءً، ولا تترك ماءً في الطبق.",
+        # Water: RHS sansevieria guide, "let the compost dry out between waterings", "Push your finger into the compost to check, rather than watering routinely", "Pour away any water that drains into the saucer", "In winter ... they barely need any water".
+        "note_en": "Snake plant rots from kindness: let the compost dry out between waterings, check it with a finger rather than on a schedule, and pour away any water in the saucer. In winter it barely needs any.",
+        "note_ar": "السانسيفيريا بتتعفن من كتر الري: سيب التربة تنشف بين السقية والتانية، واتأكد بإيدك مش بالمعاد، واكب أي مية في الطبق. وفي الشتا بالعافية عليها.",
         "light_en": "tolerates low light, grows best in bright indirect light",
         "light_ar": "تتحمل الإضاءة المنخفضة، وأفضل نمو في ضوء ساطع غير مباشر",
         "soil_en": "loam and sand, well drained",
@@ -98,8 +100,9 @@ PLANTS: dict[str, dict] = {
     "fiddle_leaf": {
         "en": ["fiddle leaf", "fiddle fig", "lyrata", "fiddle leaf fig"],
         "ar": ["فيكس ليراتا", "الفيكس ليراتا", "فيكس"],
-        "note_en": "Fiddle leaf fig hates change: fixed spot, no draughts, water when the top 3 cm dries. It drops leaves after moves and cold air.",
-        "note_ar": "الفيكس ليراتا لا يحب التغيير: مكان ثابت، بلا تيارات هواء، واسقِ عندما تجف أول 3 سم. يفقد أوراقه بعد النقل والهواء البارد.",
+        # Water: RHS ornamental figs guide, "dry out slightly between waterings" and "In winter, keep the compost only just moist".
+        "note_en": "Fiddle leaf fig hates change: fixed spot, no draughts. Let the compost dry out slightly between waterings, and in winter keep it only just moist; it drops leaves after moves and cold air.",
+        "note_ar": "الفيكس ليراتا بيكره التغيير: مكان ثابت وبعيد عن تيارات الهوا. سيب التربة تنشف شوية بين السقية والتانية، وفي الشتا خليها رطبة بالعافية، وبيعمل أوراقه بعد النقل والهوا البارد.",
         "light_en": "bright indirect light near a window",
         "light_ar": "ضوء ساطع غير مباشر قرب نافذة",
         "soil_en": "loam-based compost, moist but well drained",
@@ -110,8 +113,9 @@ PLANTS: dict[str, dict] = {
     "aloe": {
         "en": ["aloe", "aloe vera", "aloe barbadensis"],
         "ar": ["ألوفيرا", "الصبار الطبي", "ألوة"],
-        "note_en": "Aloe is a succulent: water every 2-3 weeks in summer, once a month or less in winter, and let the soil dry completely between waterings.",
-        "note_ar": "الألوفيرا من العصاريات: اسقِ كل 2 إلى 3 أسابيع صيفاً ومرة شهرياً أو أقل شتاءً، واترك التربة تجف تماماً بين الريات.",
+        # Water: RHS Aloe vera profile, "Water moderately when in growth, very sparingly when dormant in winter."
+        "note_en": "Aloe is a succulent: water it moderately while it is growing and very sparingly in winter, letting the compost dry between waterings.",
+        "note_ar": "الألوفيرا من العصاريات: اسقيها باعتدال وهي بتنمو، وبالراحة جداً في الشتا، وسيب التربة تنشف بين السقية والتانية.",
         "light_en": "several hours of direct sun, acclimatise slowly",
         "light_ar": "عدة ساعات من الشمس المباشرة مع تعريض تدريجي",
         "soil_en": "loam, sharply drained",
@@ -143,8 +147,9 @@ PLANTS: dict[str, dict] = {
     "rose": {
         "en": ["rose", "roses", "iceberg rose", "iceberg"],
         "ar": ["ورد", "الورد", "جوري"],
-        "note_en": "Roses want sun, deep watering at the base and good airflow. Water the soil, not the leaves, to keep black spot away.",
-        "note_ar": "الورد يحب الشمس والري العميق عند القاعدة والتهوية الجيدة. اسقِ التربة لا الأوراق لتجنب التبقع الأسود.",
+        # Water: RHS roses guide, "new roses should be watered regularly, especially in summer", "in hot, dry spells ... they may need additional water", "direct the flow onto the soil around the base of the plant, avoiding the foliage and flowers. This helps to deter fungal diseases".
+        "note_en": "Roses want sun and good airflow. Water regularly while they are growing, more in hot dry spells, and direct the water at the soil around the base rather than the leaves, which helps keep fungal diseases away.",
+        "note_ar": "الورد عايز شمس وهوا يتحرك. اسقي بانتظام وهو بينمو، وأكتر في الحر والنشف، ووجّه المية للتربة حوالين القاعدة مش على الورق، وده بيساعد إن الأمراض الفطرية تبعده.",
         "light_en": "at least 6 hours of direct sun",
         "light_ar": "6 ساعات شمس مباشرة على الأقل",
         "soil_en": "any garden soil that drains, moist but well drained",
@@ -155,8 +160,9 @@ PLANTS: dict[str, dict] = {
     "calathea": {
         "en": ["calathea", "prayer plant", "maranta", "calathea orbifolia"],
         "ar": ["كالاثيا", "الكالاثيا", "نبات الصلاة"],
-        "note_en": "Calathea is the fussiest about water quality: use filtered or rested tap water, keep the soil evenly moist, and give it humidity.",
-        "note_ar": "الكالاثيا الأكثر حساسية لجودة الماء: استخدم ماءً مفلتراً أو ماء صنبور مرتاحاً ليلة، وأبقِ التربة رطبة بالتساوي ووفر رطوبة.",
+        # Water: RHS calathea guide, "Keep the compost evenly moist during the growing season", "In autumn and winter, allow the surface of the compost to dry out before rewetting", "calatheas will tolerate tap water if it has been left to stand for at least 24 hours beforehand".
+        "note_en": "Calathea wants the compost evenly moist, and in autumn and winter the surface left to dry a little before watering again. Tap water is fine if it has stood for a day so the chlorine goes.",
+        "note_ar": "الكالاتيا عايزة التربة رطبة بالتساوي، وفي الخريف والشتا سيب السطح ينشف شوية قبل السقية الجاية. مية الحنفية ماشية لو سبتها يوم كامل قبل ما تسقي عشان الكلور يطير.",
         "light_en": "medium indirect light, no direct sun",
         "light_ar": "ضوء غير مباشر متوسط بلا شمس مباشرة",
         "soil_en": "loam, moist but well drained",
@@ -167,9 +173,9 @@ PLANTS: dict[str, dict] = {
     "dracaena": {
         "en": ["dracaena", "corn plant", "lucky bamboo", "dracaena marginata"],
         "ar": ["دراسينا", "الدراسينا", "بامبو", "البامبو"],
-        # Water: Clemson HGIC, "Wait until the soil surface is dry to the touch, then water them thoroughly."
-        "note_en": "Dracaena wants the soil surface dry to the touch before the next watering, then a thorough one.",
-        "note_ar": "الدريسينيا عايزة سطح التربة ينشف للمس قبل السقية الجاية، وبعدها اسقيها كويس لحد ما المية تعدي.",
+        # Water: Clemson HGIC dracaena, "Wait until the soil surface is dry to the touch, then water them thoroughly." Fluoride: same page, "Dracaena is very sensitive to fluoride."
+        "note_en": "Dracaena wants the soil surface dry to the touch before the next watering, then a thorough one. It is also very sensitive to fluoride, which scorches leaf tips.",
+        "note_ar": "الدريسينيا عايزة سطح التربة ينشف للمس قبل السقية الجاية، وبعدها اسقيها كويس. وهي كمان حساسة جداً للفلورايد، وده بيحرق أطراف الورق.",
         "light_en": "medium indirect light",
         "light_ar": "ضوء غير مباشر متوسط",
         "soil_en": "loam, well drained",
@@ -180,9 +186,9 @@ PLANTS: dict[str, dict] = {
     "palm": {
         "en": ["areca", "palm", "parlour palm", "areca palm"],
         "ar": ["نخيل", "أريكا", "النخيل", "نخيل الزينة"],
-        # Water: Clemson HGIC, "Water thoroughly when the surface of the soil dries, and discard the water in the saucer."
-        "note_en": "Indoor palms want a thorough watering once the surface of the soil dries, with any water left in the saucer poured off.",
-        "note_ar": "النخل الداخلي عايز سقية كويسة لما سطح التربة ينشف، وبعدها اكب أي مية فاضلة في الطبق.",
+        # Water: Clemson HGIC indoor palms, "Water thoroughly when the surface of the soil dries, and discard the water in the saucer." Brown leaves: same page, "Browning of leaves can also be caused by dry air and/or lack of water."
+        "note_en": "Indoor palms want a thorough watering once the surface of the soil dries, with any water left in the saucer poured off. Brown leaves indoors usually mean dry air or too little water.",
+        "note_ar": "النخل الداخلي عايز سقية كويسة لما سطح التربة ينشف، وبعدها اكب أي مية فاضلة في الطبق. ولو الورق بيبني جوه البيت فده غالباً هوا ناشف أو مية قليلة.",
         "light_en": "bright indirect light",
         "light_ar": "ضوء ساطع غير مباشر",
         "soil_en": "loam, well drained",

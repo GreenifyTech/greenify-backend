@@ -47,3 +47,13 @@ class TokenResponse(BaseModel):
 class UserRoleUpdate(BaseModel):
     role: str = Field(max_length=20)
 
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr = Field(max_length=150)
+
+
+class PasswordResetConfirm(BaseModel):
+    email: EmailStr = Field(max_length=150)
+    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+    new_password: str = Field(min_length=8, max_length=128)

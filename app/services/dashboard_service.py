@@ -258,6 +258,11 @@ def build_dashboard(db: Session, window: str = "30d") -> dict:
         or 0
     )
 
+    # When orders exist but no visit was ever recorded, the rail reads as broken
+    # unless the screen can say when tracking began. That date comes from the
+    # first event ever stored, not from the window.
+    tracking_since = db.query(func.min(AnalyticsEvent.created_at)).scalar()
+
     sample_rows = (
         db.query(func.count(AnalyticsEvent.id))
         .filter(AnalyticsEvent.is_sample.is_(True), AnalyticsEvent.created_at >= start)
@@ -301,6 +306,7 @@ def build_dashboard(db: Session, window: str = "30d") -> dict:
         "funnel": funnel,
         "mix": mix,
         "movers": {"top": top, "slow": slow, "ranked": ranked},
+        "tracking": {"since": tracking_since.isoformat() if tracking_since else None},
         "thresholds": THRESHOLDS,
         "sample": sample_rows > 0,
     }

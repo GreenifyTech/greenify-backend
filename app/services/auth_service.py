@@ -1,3 +1,6 @@
+import secrets
+from datetime import datetime, timedelta, timezone
+
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import ProgrammingError
@@ -6,7 +9,9 @@ from sqlalchemy import func
 
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
+from app.models.password_reset import PasswordResetCode
 from app.models.user_profile import UserProfile
+from app.services import mail_service
 from app.schemas.user import TokenResponse, UserLogin, UserRegister, UserResponse
 
 
@@ -161,3 +166,89 @@ def set_user_role(db: Session, actor: User, user_id: int, role: str) -> dict:
     user.is_admin = new_role == "admin"
     db.commit()
     return {"id": user.id, "role": user.role, "message": f"User role updated to {user.role}"}
+
+
+# A code lives for ten minutes, takes five tries, and cannot be resent within a
+# minute. The numbers live here so the screen never has to invent them.
+RESET_CODE_TTL_MINUTES = 10
+RESET_CODE_MAX_ATTEMPTS = 5
+RESET_CODE_RESEND_SECONDS = 60
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _reset_unavailable() -> dict:
+    return {"status": "unavailable", "delivery": False, "expires_minutes": None}
+
+
+def request_password_reset(db: Session, email) -> dict:
+    """Ask for a code. The answer never says whether the address has an account.
+
+    With no transport, no code is created at all: the shop says it cannot send
+    and the screen tells the person to contact it. That is the same answer for a
+    registered address and an unknown one.
+    """
+    key = email_key(email)
+    if not mail_service.can_send(db):
+        return _reset_unavailable()
+
+    user = db.query(User).filter(User.email == key).first()
+    if user is not None:
+        cutoff = _now() - timedelta(seconds=RESET_CODE_RESEND_SECONDS)
+        recent = (
+            db.query(PasswordResetCode)
+            .filter(PasswordResetCode.user_id == user.id, PasswordResetCode.created_at > cutoff)
+            .first()
+        )
+        if recent is None:
+            code = f"{secrets.randbelow(1000000):06d}"
+            row = PasswordResetCode(
+                user_id=user.id,
+                code_hash=hash_password(code),
+                expires_at=_now() + timedelta(minutes=RESET_CODE_TTL_MINUTES),
+                attempts=0,
+            )
+            db.add(row)
+            db.flush()
+            try:
+                mail_service.send_reset_code(db, key, code)
+            except mail_service.MailNotConfigured:
+                db.rollback()
+                return _reset_unavailable()
+            db.commit()
+
+    return {"status": "accepted", "delivery": True, "expires_minutes": RESET_CODE_TTL_MINUTES}
+
+
+def confirm_password_reset(db: Session, email, code: str, new_password: str) -> dict:
+    """Spend a code. Every failure reads the same, so it cannot be probed."""
+    key = email_key(email)
+    invalid = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That code is not valid")
+    user = db.query(User).filter(User.email == key).first()
+    if user is None:
+        raise invalid
+    now = _now()
+    row = (
+        db.query(PasswordResetCode)
+        .filter(
+            PasswordResetCode.user_id == user.id,
+            PasswordResetCode.used_at.is_(None),
+            PasswordResetCode.expires_at > now,
+        )
+        .order_by(PasswordResetCode.id.desc())
+        .first()
+    )
+    if row is None:
+        raise invalid
+    if row.attempts >= RESET_CODE_MAX_ATTEMPTS:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many tries. Ask for a new code.")
+    row.attempts += 1
+    if not verify_password(code, row.code_hash):
+        db.commit()
+        raise invalid
+    row.used_at = now
+    user.password = hash_password(new_password)
+    db.commit()
+    return {"status": "changed"}

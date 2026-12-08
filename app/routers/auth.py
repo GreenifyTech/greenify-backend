@@ -4,8 +4,21 @@ from sqlalchemy.orm import Session
 
 from app.core.ratelimit import rate_limit
 from app.database import get_db
-from app.schemas.user import TokenResponse, UserRegister, UserResponse, LoginRequest
-from app.services.auth_service import login_user, login_user_with_credentials, register_user
+from app.schemas.user import (
+    LoginRequest,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    TokenResponse,
+    UserRegister,
+    UserResponse,
+)
+from app.services.auth_service import (
+    confirm_password_reset,
+    login_user,
+    login_user_with_credentials,
+    register_user,
+    request_password_reset,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -32,3 +45,27 @@ def login_for_access_token(
 @router.post("/login", response_model=TokenResponse, dependencies=[Depends(rate_limit(10, 60, "login"))])
 def login(data: LoginRequest, db: Session = Depends(get_db)):
     return login_user_with_credentials(db=db, email=data.email, password=data.password)
+
+
+@router.post("/password-reset/request", dependencies=[Depends(rate_limit(5, 60, "reset"))])
+def password_reset_request(payload: PasswordResetRequest, db: Session = Depends(get_db)):
+    """Ask for a six-digit code.
+
+    The body says whether a code was actually sent. When no mailbox is
+    connected it says unavailable, for a registered address and an unknown one
+    alike, and no code row is created.
+    """
+    return request_password_reset(db=db, email=payload.email)
+
+
+@router.post("/forgot-password", dependencies=[Depends(rate_limit(5, 60, "reset"))])
+def forgot_password(payload: PasswordResetRequest, db: Session = Depends(get_db)):
+    """The old name for the same thing, so an older screen cannot disagree."""
+    return request_password_reset(db=db, email=payload.email)
+
+
+@router.post("/password-reset/confirm", dependencies=[Depends(rate_limit(10, 60, "reset-confirm"))])
+def password_reset_confirm(payload: PasswordResetConfirm, db: Session = Depends(get_db)):
+    return confirm_password_reset(
+        db=db, email=payload.email, code=payload.code, new_password=payload.new_password
+    )

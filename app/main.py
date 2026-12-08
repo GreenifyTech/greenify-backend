@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import engine, Base
-from app.routers import admin, admin_knowledge, dashboard, ai_doctor, auth, bouquet, cart, categories, diagnosis, events, orders, products, profile, analytics, notifications, users, seller, reviews, stats, support
+from app.routers import mail_oauth, admin, admin_knowledge, dashboard, ai_doctor, auth, bouquet, cart, categories, diagnosis, events, orders, products, profile, analytics, notifications, users, seller, reviews, stats, support
 import app.models 
 
 
@@ -47,6 +47,7 @@ def read_root():
     return {"message": "Greenify API is running"}
 
 app.include_router(auth.router)
+app.include_router(mail_oauth.router)
 app.include_router(products.router)
 app.include_router(categories.router)
 app.include_router(cart.router)

@@ -39,4 +39,6 @@ __all__ = [
     "SupportReply",
 ]
 from app.models.activity import ActivityLog  # noqa: E402,F401
+from app.models.mail import MailCredential, MailSetup  # noqa: E402,F401
+from app.models.password_reset import PasswordResetCode  # noqa: E402,F401
 from app.models.ai_knowledge import AiKnowledgeEntry  # noqa: E402,F401

@@ -1,7 +1,7 @@
 from collections.abc import Generator
 import os
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 from app.config import settings
@@ -24,6 +24,15 @@ else:
     _kwargs.update(pool_size=5, max_overflow=5)
 
 engine = create_engine(DATABASE_URL, **_kwargs)
+
+if DATABASE_URL.startswith("sqlite"):
+    # SQLite ships with foreign keys off, so every ondelete rule would be inert
+    # locally while firing on Postgres. Turn them on for each connection.
+    @event.listens_for(engine, "connect")
+    def _sqlite_foreign_keys(dbapi_connection, _record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 SessionLocal = sessionmaker(
     autocommit=False,

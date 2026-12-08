@@ -78,7 +78,11 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
             # shoppers cannot both take the last unit.
             result = db.execute(
                 update(Product)
-                .where(Product.id == item_info["product_id"], Product.stock >= item_info["quantity"])
+                .where(
+                    Product.id == item_info["product_id"],
+                    Product.is_active.is_(True),
+                    Product.stock >= item_info["quantity"],
+                )
                 .values(stock=Product.stock - item_info["quantity"])
             )
             if result.rowcount != 1:
@@ -176,7 +180,7 @@ def admin_all_orders(
     if status:
         query = query.filter(Order.status == status)
     return (
-        query.order_by(Order.created_at.desc())
+        query.order_by(Order.created_at.desc(), Order.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()

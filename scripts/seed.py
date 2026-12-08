@@ -12,10 +12,14 @@ HOSTED_HINTS = ("neon.tech", "supabase.co", "amazonaws.com", "azure.com", "rende
                 "railway.app", "planetscale", "vercel-storage", "digitalocean.com")
 
 
-def refuse_on_hosted_database() -> None:
-    """Demo data and a shared password must never land on a live database."""
-    url = (os.getenv("DATABASE_URL") or "").strip()
-    if not url or url.startswith("sqlite"):
+def refuse_on_hosted_database(url: str) -> None:
+    """Demo data and a shared password must never land on a live database.
+
+    The URL comes from the engine, so it does not matter whether it was set in
+    the environment, in .env or in a default.
+    """
+    url = (url or "").strip()
+    if not url or url.startswith("sqlite") or "localhost" in url or "127.0.0.1" in url:
         return
     if (os.getenv("ALLOW_SEED_ON_HOSTED") or "").strip().lower() in {"1", "true", "yes"}:
         print("seeding a hosted database because ALLOW_SEED_ON_HOSTED is set")
@@ -28,12 +32,12 @@ def refuse_on_hosted_database() -> None:
         )
 
 
-refuse_on_hosted_database()
-
 import app.models  # noqa: F401  (registers every table)
 from app.core.arabic import build_search_text
 from app.core.security import hash_password
 from app.database import Base, SessionLocal, engine
+
+refuse_on_hosted_database(str(engine.url))
 from app.models.category import Category
 from app.models.product import Product
 from app.models.review import Review

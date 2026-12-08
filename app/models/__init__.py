@@ -35,3 +35,4 @@ __all__ = [
     "SupportTicket",
     "SupportReply",
 ]
+from app.models.activity import ActivityLog  # noqa: E402,F401

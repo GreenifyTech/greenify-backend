@@ -15,6 +15,7 @@ from app.schemas.product import (
     ProductUpdate,
 )
 from app.services.cloudinary_service import upload_image
+from app.services.activity_service import record
 from app.services.product_service import (
     SORTS,
     create_product,
@@ -128,7 +129,7 @@ def product_create(
     seller_id: Optional[int] = Form(None),
     file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
-    _: object = Depends(get_current_admin),
+    admin: object = Depends(get_current_admin),
 ):
     image_public_id = None
     if file:
@@ -159,7 +160,9 @@ def product_create(
         phi=phi,
         seller_id=seller_id,
     )
-    return create_product(db=db, payload=payload)
+    product = create_product(db=db, payload=payload)
+    record(db, admin, "create", "product", product.id, subject=product.name, summary=f"Created {product.name}")
+    return product
 
 
 @router.put("/{product_id}", response_model=ProductResponse)
@@ -182,7 +185,7 @@ def product_update(
     seller_id: Optional[int] = Form(None),
     file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
-    _: object = Depends(get_current_admin),
+    admin: object = Depends(get_current_admin),
 ):
     get_product(db, product_id)
 
@@ -215,13 +218,18 @@ def product_update(
             update_data[field] = value
 
     payload = ProductUpdate(**update_data)
-    return update_product(db=db, product_id=product_id, payload=payload)
+    product = update_product(db=db, product_id=product_id, payload=payload)
+    record(db, admin, "update", "product", product.id, subject=product.name, summary=f"Edited {product.name}")
+    return product
 
 
 @router.delete("/{product_id}", status_code=204)
 def product_delete(
     product_id: int,
     db: Session = Depends(get_db),
-    _: object = Depends(get_current_admin),
+    admin: object = Depends(get_current_admin),
 ):
+    product = get_product(db, product_id)
+    name = product.name
     soft_delete_product(db=db, product_id=product_id)
+    record(db, admin, "delete", "product", product_id, subject=name, summary=f"Deleted {name}")

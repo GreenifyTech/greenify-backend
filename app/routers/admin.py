@@ -6,6 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_admin
+from app.schemas.activity import ActivityResponse
 from app.schemas.bouquet import BouquetAdminResponse
 from app.schemas.support import (
     ReplyCreate,
@@ -14,6 +15,7 @@ from app.schemas.support import (
     TicketResponse,
     TicketStatusUpdate,
 )
+from app.services.activity_service import activity_row, list_activity, record
 from app.services.bouquet_service import (
     admin_bouquet_row,
     admin_get_bouquet,
@@ -101,9 +103,11 @@ def update_order_status(
     order_id: int,
     payload: OrderStatusUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ):
     admin_update_order_status(db=db, order_id=order_id, status=payload.status)
+    record(db, admin, "status", "order", order_id, subject=f"Order #{order_id}", detail=payload.status,
+           summary=f"Order #{order_id} set to {payload.status}")
     return {"message": f"Order #{order_id} status updated to {payload.status}"}
 
 
@@ -112,9 +116,11 @@ def update_payment_status(
     order_id: int,
     payload: PaymentStatusUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ):
     admin_update_payment_status(db=db, order_id=order_id, payment_status=payload.payment_status)
+    record(db, admin, "status", "order", order_id, subject=f"Order #{order_id}", detail=payload.payment_status,
+           summary=f"Order #{order_id} payment set to {payload.payment_status}")
     return {"message": f"Order #{order_id} payment status updated to {payload.payment_status}"}
 
 
@@ -134,7 +140,18 @@ def admin_set_user_active(
     admin: User = Depends(get_current_admin),
 ):
     """Open or close an account. The server refuses to strand the last admin."""
-    return set_user_active(db=db, actor=admin, user_id=user_id, is_active=payload.is_active)
+    result = set_user_active(db=db, actor=admin, user_id=user_id, is_active=payload.is_active)
+    record(
+        db,
+        admin,
+        "activate" if payload.is_active else "deactivate",
+        "user",
+        user_id,
+        subject=f"Account {user_id}",
+        detail="opened" if payload.is_active else "closed",
+        summary=f"Account {user_id} {'opened' if payload.is_active else 'closed'}",
+    )
+    return result
 
 
 @router.patch("/users/{user_id}/role")
@@ -144,7 +161,10 @@ def admin_set_user_role(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin),
 ):
-    return set_user_role(db=db, actor=admin, user_id=user_id, role=payload.role)
+    result = set_user_role(db=db, actor=admin, user_id=user_id, role=payload.role)
+    record(db, admin, "role", "user", user_id, subject=f"Account {user_id}", detail=payload.role,
+           summary=f"Account {user_id} role set to {payload.role}")
+    return result
 
 
 @router.get("/order-lines")
@@ -162,9 +182,19 @@ def toggle_product_active(
     product_id: int,
     payload: ProductActiveUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ):
     product = set_product_active(db, product_id, payload.is_active)
+    record(
+        db,
+        admin,
+        "update",
+        "product",
+        product.id,
+        subject=product.name,
+        detail="visible" if payload.is_active else "hidden",
+        summary=f"{product.name} {'shown in the shop' if payload.is_active else 'hidden from the shop'}",
+    )
     return {"id": product.id, "is_active": product.is_active}
 
 
@@ -172,9 +202,11 @@ def toggle_product_active(
 def delete_review(
     review_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ):
     admin_delete_review(db, review_id)
+    record(db, admin, "delete", "review", review_id, subject=f"Review #{review_id}",
+           summary=f"Review #{review_id} deleted")
     return {"message": f"Review #{review_id} deleted"}
 
 
@@ -290,3 +322,17 @@ def admin_bouquet_reply(
     admin: User = Depends(get_current_admin),
 ):
     return admin_reply_bouquet(db, admin, bouquet_id, payload.message)
+
+
+@router.get("/activity", response_model=list[ActivityResponse])
+def activity_log(
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+    entity_type: Optional[str] = Query(None),
+    action: Optional[str] = Query(None),
+    q: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=500),
+):
+    """What changed, who changed it, newest first."""
+    rows = list_activity(db, entity_type=entity_type, action=action, q=q, limit=limit)
+    return [activity_row(row) for row in rows]

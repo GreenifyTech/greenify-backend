@@ -97,3 +97,29 @@ def test_a_customer_cannot_edit_the_base(client):
     headers = login(client, CUSTOMER)
     assert client.get("/api/admin/knowledge", headers=headers).status_code in (401, 403)
     assert client.put(f"/api/admin/knowledge/{KEY}", json={"title_en": "x"}, headers=headers).status_code in (401, 403)
+
+
+def test_a_reference_is_kept_verbatim_and_stays_internal(client):
+    """The document, the page and the exact sentence are a record for a person
+    reviewing an answer. The customer's answer never carries them, and a dose
+    kept in the record is not turned into advice."""
+    headers = login(client, ADMIN)
+    exact = "Mix 2 ml of the concentrate per litre of water and spray the undersides of the leaves."
+    response = client.put(
+        f"/api/admin/knowledge/{KEY}",
+        json={"ref_document": "Greenhouse pest handbook 2024", "ref_page": "p. 41", "ref_text": exact},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    saved = entry(client, headers)["reference"]
+    assert saved["ref_document"] == "Greenhouse pest handbook 2024"
+    assert saved["ref_page"] == "p. 41"
+    assert saved["ref_text"] == exact
+    # A reference is not an editable answer field, so it cannot leak through one.
+    assert "ref_text" not in entry(client, headers)["fields"]
+
+    question = RULES[0]["keywords"][0]
+    body = client.post("/api/ai/diagnose", json={"symptoms": question, "lang": "en", "mode": "fast"}).text
+    assert "2 ml" not in body
+    assert "p. 41" not in body
+    assert "Greenhouse pest handbook" not in body

@@ -16,6 +16,12 @@ from app.services.plant_knowledge import PLANTS, RULES
 RULE_FIELDS = ("title", "cause", "treatment")
 PLANT_FIELDS = ("note", "light", "soil", "size")
 
+# Where an entry came from, and the sentence exactly as the source states it.
+# Internal only: the admin editor and a person reviewing an answer read these.
+# No public answer ever carries them, and nothing here is advice to a customer:
+# a dose stored verbatim is a reference, not a recommendation.
+REFERENCE_FIELDS = ("ref_document", "ref_page", "ref_text")
+
 FIELD_LABELS = {
     "title": "Title",
     "cause": "Cause",
@@ -77,6 +83,7 @@ def catalogue(db: Session) -> list[dict]:
         entries.append({
             "key": key,
             "kind": "rule",
+            "reference": {name: edit.get(name, "") for name in REFERENCE_FIELDS},
             "label": rule.get("title_en", key),
             "label_ar": rule.get("title_ar", ""),
             "keywords": ", ".join(rule.get("keywords", [])[:6]),
@@ -95,6 +102,7 @@ def catalogue(db: Session) -> list[dict]:
         entries.append({
             "key": key,
             "kind": "plant",
+            "reference": {name: edit.get(name, "") for name in REFERENCE_FIELDS},
             "label": slug.replace("_", " ").title(),
             "label_ar": (plant.get("ar") or [""])[0],
             "keywords": ", ".join((plant.get("en") or [])[:4]),
@@ -105,7 +113,12 @@ def catalogue(db: Session) -> list[dict]:
 
 
 def save_entry(db: Session, key: str, values: dict, actor) -> dict:
-    """Store only the fields that differ from the written default."""
+    """Store only the fields that differ from the written default.
+
+    Reference fields are stored exactly as given: they are a record of what a
+    document says and where it says it, so they are never compared against a
+    default and never trimmed into a sentence.
+    """
     entries = {entry["key"]: entry for entry in catalogue(db)}
     if key not in entries:
         return None
@@ -117,6 +130,13 @@ def save_entry(db: Session, key: str, values: dict, actor) -> dict:
             continue
         value = str(value)
         if value.strip() and value != data["default"]:
+            payload[name] = value
+    for name in REFERENCE_FIELDS:
+        value = values.get(name)
+        if value is None:
+            continue
+        value = str(value).strip()
+        if value:
             payload[name] = value
     row = db.query(AiKnowledgeEntry).filter(AiKnowledgeEntry.key == key).first()
     if not payload:

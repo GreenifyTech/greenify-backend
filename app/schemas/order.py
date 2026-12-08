@@ -17,7 +17,6 @@ class OrderItemCreate(BaseModel):
 class OrderCreate(BaseModel):
     items: List[OrderItemCreate] = Field(min_length=1, max_length=50)
     payment_method: str = Field(default="cash_on_delivery", max_length=50)
-    transaction_id: Optional[str] = Field(default=None, max_length=100)
     shipping_address: str = Field(min_length=5, max_length=500)
     shipping_governorate: Optional[str] = Field(default=None, max_length=100)
     contact_name: Optional[str] = Field(default=None, max_length=100)
@@ -73,9 +72,6 @@ class OrderResponse(BaseModel):
     status: str
     payment_method: str
     payment_status: str
-    payment_proof: Optional[str] = None
-    payment_verified: bool = False
-    transaction_id: Optional[str] = None
     shipping_address: str
     shipping_governorate: Optional[str] = None
     contact_name: Optional[str] = None

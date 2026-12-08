@@ -20,9 +20,6 @@ class Order(Base):
     )
     payment_method = Column(String(50), nullable=False)
     payment_status = Column(String(20), nullable=False, server_default=text("'pending'"))
-    payment_proof = Column(String(255), nullable=True)
-    payment_verified = Column(Boolean, default=False, server_default=text("false"))
-    transaction_id = Column(String(100), nullable=True)
     shipping_address = Column(Text, nullable=False)
     # Kept apart from the free-text address so delivery can be grouped by
     # governorate later without parsing the blob.
@@ -64,7 +61,6 @@ class Order(Base):
             "status IN ('pending','confirmed','processing','shipped','delivered','cancelled')",
             name="ck_orders_status",
         ),
-        # 'unpaid' and 'rejected' are still written by the older payment routes.
         CheckConstraint(
             "payment_status IN ('unpaid','pending','paid','failed','rejected')",
             name="ck_orders_payment_status",

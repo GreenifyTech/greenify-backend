@@ -10,7 +10,6 @@ from app.services.order_service import (
     get_my_orders,
     get_order_by_id,
     place_order,
-    upload_payment_proof,
 )
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
@@ -107,17 +106,4 @@ def orders_cancel(
 ):
     return cancel_order(db=db, user=user, order_id=order_id)
 
-
-@router.post("/{order_id}/upload-proof")
-def orders_upload_proof(
-    order_id: int,
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    proof_url = upload_payment_proof(db=db, user=user, order_id=order_id, file=file)
-    return {
-        "message": "Proof uploaded successfully",
-        "proof_url": proof_url
-    }
 

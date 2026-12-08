@@ -91,7 +91,6 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         user_id=user.id,
         total_amount=total.quantize(Decimal("0.01")),
         payment_method=payload.payment_method,
-        transaction_id=payload.transaction_id or (payment_details.get("transaction_id") if payload.payment_method == "card" else None),
         shipping_address=payload.shipping_address,
         shipping_governorate=payload.shipping_governorate,
         contact_name=payload.contact_name or user.full_name,
@@ -209,14 +208,12 @@ def admin_dashboard_stats(db: Session) -> dict:
     total_users = db.query(User).filter(User.role == "customer").count()
     total_products = db.query(Product).filter(Product.is_active == True).count()  # noqa: E712
     pending_orders = db.query(Order).filter(Order.status == "pending").count()
-    pending_payments = db.query(Order).filter(Order.payment_status == "pending", Order.payment_proof != None).count()  # noqa: E711
     return {
         "total_orders": total_orders,
         "total_revenue": float(total_revenue),
         "total_users": total_users,
         "total_products": total_products,
         "pending_orders": pending_orders,
-        "pending_payments": pending_payments,
     }
 
 
@@ -272,66 +269,6 @@ def admin_update_payment_status(db: Session, order_id: int, payment_status: str)
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
     order.payment_status = payment_status
-    db.commit()
-
-
-def upload_payment_proof(db: Session, user: User, order_id: int, file) -> str:
-    order = db.query(Order).filter(Order.id == order_id, Order.user_id == user.id).first()
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    if order.payment_method != "instapay":
-        raise HTTPException(status_code=400, detail="Payment proof only required for InstaPay orders")
-
-    try:
-        upload_result = upload_image(file)
-        proof_url = upload_result.get("url")
-        order.payment_proof = proof_url
-        db.commit()
-        return proof_url
-    except Exception as e:
-        db.rollback()
-        raise HTTPException(status_code=500, detail=f"Failed to upload proof: {str(e)}")
-
-
-def verify_payment(db: Session, order_id: int) -> None:
-    order = db.query(Order).filter(Order.id == order_id).first()
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    order.payment_verified = True
-    order.payment_status = "paid"
-    db.commit()
-
-
-def admin_get_pending_payments(db: Session) -> list[Order]:
-    return (
-        db.query(Order)
-        .options(selectinload(Order.items).selectinload(OrderItem.product))
-        .filter(Order.payment_status == "pending", Order.payment_proof != None)  # noqa: E711
-        .order_by(Order.created_at.desc())
-        .all()
-    )
-
-
-def admin_approve_payment(db: Session, order_id: int) -> None:
-    order = db.query(Order).filter(Order.id == order_id).first()
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    order.payment_status = "paid"
-    order.payment_verified = True
-    order.status = "processing"
-    db.commit()
-
-
-def admin_reject_payment(db: Session, order_id: int) -> None:
-    order = db.query(Order).filter(Order.id == order_id).first()
-    if not order:
-        raise HTTPException(status_code=404, detail="Order not found")
-    
-    order.payment_status = "rejected"
-    order.payment_verified = False
     db.commit()
 
 

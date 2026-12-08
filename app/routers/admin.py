@@ -17,12 +17,8 @@ from app.services.order_service import (
     admin_all_orders,
     admin_order_lines,
     admin_dashboard_stats,
-    admin_get_pending_payments,
-    admin_approve_payment,
-    admin_reject_payment,
     admin_update_order_status,
     admin_update_payment_status,
-    verify_payment,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"])
@@ -67,34 +63,6 @@ def all_orders(
     return admin_all_orders(db=db, status=status, page=page, page_size=page_size)
 
 
-@router.get("/payments/pending", response_model=list[OrderResponse])
-def pending_payments(
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
-):
-    return admin_get_pending_payments(db=db)
-
-
-@router.patch("/orders/{order_id}/approve-payment")
-def approve_payment(
-    order_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
-):
-    admin_approve_payment(db=db, order_id=order_id)
-    return {"message": f"Payment for order #{order_id} approved"}
-
-
-@router.patch("/orders/{order_id}/reject-payment")
-def reject_payment(
-    order_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
-):
-    admin_reject_payment(db=db, order_id=order_id)
-    return {"message": f"Payment for order #{order_id} rejected"}
-
-
 @router.put("/orders/{order_id}/status")
 @router.patch("/orders/{order_id}/status")
 def update_order_status(
@@ -116,16 +84,6 @@ def update_payment_status(
 ):
     admin_update_payment_status(db=db, order_id=order_id, payment_status=payload.payment_status)
     return {"message": f"Order #{order_id} payment status updated to {payload.payment_status}"}
-
-
-@router.put("/orders/{order_id}/verify-payment")
-def admin_verify_payment(
-    order_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
-):
-    verify_payment(db=db, order_id=order_id)
-    return {"message": f"Payment for order #{order_id} verified successfully"}
 
 
 @router.get("/users", response_model=list[UserResponse])

@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Optional
 
 from fastapi import HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import func, update
 from sqlalchemy.orm import Session
 
 from app.models.order import Order, OrderItem
@@ -18,7 +18,8 @@ from app.services.product_service import (
 )
 
 LOW_STOCK_AT = 5
-SELLER_ITEM_STATUSES = ("processing", "shipped", "delivered")
+SELLER_ITEM_STATUSES = ("processing", "shipped", "delivered", "cancelled")
+TERMINAL_ITEM_STATUSES = ("delivered", "cancelled")
 
 
 def _own_product(db: Session, seller: User, product_id: int) -> Product:
@@ -151,35 +152,71 @@ def set_item_status(db: Session, seller: User, item_id: int, new_status: str):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order line not found")
     if item.seller_id != seller.id and not seller.is_admin:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order line not found")
-    order = db.query(Order).filter(Order.id == item.order_id).first()
-    if order and order.status == "cancelled":
-        raise HTTPException(status_code=409, detail="The order was cancelled")
     if new_status not in SELLER_ITEM_STATUSES:
         raise HTTPException(
             status_code=400,
-            detail="Sellers can mark a line processing, shipped or delivered",
+            detail="A line can be marked processing, shipped, delivered or cancelled",
         )
+
+    # Lock the order first, always in this order (order -> lines -> products by
+    # id), so two sellers updating two lines of one order cannot compute the
+    # roll-up from stale reads and overwrite each other.
+    order = lock_order(db, item.order_id)
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    db.refresh(item)
+    if item.status in TERMINAL_ITEM_STATUSES and item.status != new_status:
+        raise HTTPException(
+            status_code=409,
+            detail="A delivered or cancelled line cannot be reopened",
+        )
+    if item.status == new_status:
+        db.commit()
+        return item
+
+    if new_status == "cancelled":
+        restock_line(db, item)
     item.status = new_status
     db.flush()
-    if order:
-        _roll_up_order_status(db, order)
+    _roll_up_order_status(db, order)
     db.commit()
     db.refresh(item)
     return item
 
 
-def _roll_up_order_status(db: Session, order: Order) -> None:
-    """The buyer's order progress follows its lines, so a seller's update moves it."""
-    if order.status == "cancelled":
+def lock_order(db: Session, order_id: int):
+    return db.query(Order).filter(Order.id == order_id).with_for_update().first()
+
+
+def restock_line(db: Session, item: OrderItem) -> None:
+    """Put a cancelled line's units back on the shelf. Call once per line."""
+    if item.product_id is None:
         return
+    db.execute(
+        update(Product)
+        .where(Product.id == item.product_id)
+        .values(stock=Product.stock + item.quantity)
+    )
+
+
+PROGRESS = ("pending", "confirmed", "processing", "shipped", "delivered")
+
+
+def _roll_up_order_status(db: Session, order: Order) -> None:
+    """The buyer's order progress follows its lines, so a seller's update moves it.
+
+    The buyer sees the least advanced line still in play: one nursery packing
+    should not read as "shipped" just because another already shipped.
+    """
     statuses = [row.status for row in db.query(OrderItem).filter(OrderItem.order_id == order.id).all()]
     if not statuses:
         return
-    if all(state == "delivered" for state in statuses):
+    live = [state for state in statuses if state != "cancelled"]
+    if not live:
+        order.status = "cancelled"
+        return
+    if all(state == "delivered" for state in live):
         order.status = "delivered"
-    elif any(state in ("shipped", "delivered") for state in statuses):
-        order.status = "shipped"
-    elif any(state == "processing" for state in statuses):
-        order.status = "processing"
-    else:
-        order.status = "pending"
+        return
+    known = [state for state in live if state in PROGRESS]
+    order.status = min(known, key=PROGRESS.index) if known else "pending"

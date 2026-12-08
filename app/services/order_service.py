@@ -4,6 +4,7 @@ from typing import Optional
 from fastapi import HTTPException
 from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import func, update
+from sqlalchemy.exc import IntegrityError
 
 from app.models.cart_item import CartItem
 from app.models.order import Order, OrderItem
@@ -12,11 +13,28 @@ from app.models.user import User
 from app.models.notification import Notification
 from app.schemas.order import OrderCreate
 from app.services.cloudinary_service import upload_image
+from app.services.seller_service import TERMINAL_ITEM_STATUSES, lock_order, restock_line
+
+
+def _order_by_key(db: Session, user_id: int, key: str):
+    return (
+        db.query(Order)
+        .options(selectinload(Order.items).selectinload(OrderItem.product))
+        .filter(Order.user_id == user_id, Order.idempotency_key == key)
+        .first()
+    )
 
 
 def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
     if not payload.items:
         raise HTTPException(status_code=400, detail="Order items are required")
+
+    # A retried submit returns the order it already placed instead of charging
+    # the stock twice.
+    if payload.idempotency_key:
+        existing = _order_by_key(db, user.id, payload.idempotency_key)
+        if existing:
+            return existing
 
     total = Decimal("0.00")
     order_items_to_create = []
@@ -31,7 +49,9 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         if product.stock < item_data.quantity:
             raise HTTPException(status_code=400, detail=f"Insufficient stock for product {product.name}")
         
-        unit_price = Decimal(str(product.discount_price or product.price)).quantize(Decimal("0.01"))
+        # A discount of exactly zero is a real price, so test for None, not falsiness.
+        list_price = product.discount_price if product.discount_price is not None else product.price
+        unit_price = Decimal(str(list_price)).quantize(Decimal("0.01"))
         subtotal = (unit_price * item_data.quantity).quantize(Decimal("0.01"))
         total += subtotal
         
@@ -64,6 +84,7 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         contact_phone=payload.contact_phone or user.phone,
         notes=payload.notes,
         payment_status=payment_status,
+        idempotency_key=payload.idempotency_key,
     )
 
     # Attach transient field for response
@@ -120,6 +141,14 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         db.add(notif)
         
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        # Two identical submits raced; the first one won and this one returns it.
+        if payload.idempotency_key:
+            existing = _order_by_key(db, user.id, payload.idempotency_key)
+            if existing:
+                return existing
+        raise
     except Exception:
         db.rollback()
         raise
@@ -156,8 +185,12 @@ def get_order_by_id(db: Session, user: User, order_id: int) -> Order:
 
 def admin_dashboard_stats(db: Session) -> dict:
     total_orders = db.query(Order).count()
+    # Money actually earned: lines the buyer received, not orders merely placed.
     total_revenue = (
-        db.query(func.sum(Order.total_amount)).filter(Order.status != "cancelled").scalar() or 0
+        db.query(func.sum(OrderItem.subtotal))
+        .filter(OrderItem.status == "delivered")
+        .scalar()
+        or 0
     )
     total_users = db.query(User).filter(User.role == "customer").count()
     total_products = db.query(Product).filter(Product.is_active == True).count()  # noqa: E712
@@ -188,13 +221,32 @@ def admin_all_orders(
 
 
 def admin_update_order_status(db: Session, order_id: int, status: str) -> None:
+    """Move an order and its lines through one writer, so nothing gets overwritten.
+
+    The buyer's status is derived from the lines everywhere else, so an admin
+    change has to land on the lines too. Cancelling restocks each line once.
+    """
     valid_statuses = {"pending", "confirmed", "processing", "shipped", "delivered", "cancelled"}
     if status not in valid_statuses:
         raise HTTPException(status_code=400, detail="Invalid status")
-    order = db.query(Order).filter(Order.id == order_id).first()
+    order = lock_order(db, order_id)
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
-    order.status = status
+    items = db.query(OrderItem).filter(OrderItem.order_id == order.id).order_by(OrderItem.id).all()
+
+    if status == "cancelled":
+        for item in items:
+            if item.status != "cancelled":
+                restock_line(db, item)
+                item.status = "cancelled"
+        order.status = "cancelled"
+    else:
+        for item in items:
+            if item.status in TERMINAL_ITEM_STATUSES:
+                continue
+            item.status = status
+        order.status = status
+    db.flush()
     db.commit()
 
 
@@ -274,24 +326,16 @@ CANCELLABLE_STATUSES = ("pending", "confirmed")
 
 def cancel_order(db: Session, user: User, order_id: int) -> Order:
     """Customer cancels an order before it ships; stock goes back on the shelf."""
-    order = (
-        db.query(Order)
-        .options(selectinload(Order.items))
-        .filter(Order.id == order_id, Order.user_id == user.id)
-        .first()
-    )
-    if not order:
+    order = lock_order(db, order_id)
+    if not order or order.user_id != user.id:
         raise HTTPException(status_code=404, detail="Order not found")
     if order.status not in CANCELLABLE_STATUSES:
         raise HTTPException(status_code=400, detail="This order can no longer be cancelled")
 
-    for item in order.items:
-        if item.product_id:
-            db.execute(
-                update(Product)
-                .where(Product.id == item.product_id)
-                .values(stock=Product.stock + item.quantity)
-            )
+    items = db.query(OrderItem).filter(OrderItem.order_id == order.id).order_by(OrderItem.id).all()
+    for item in items:
+        if item.status != "cancelled":
+            restock_line(db, item)
         item.status = "cancelled"
 
     order.status = "cancelled"

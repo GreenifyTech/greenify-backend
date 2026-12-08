@@ -2,6 +2,8 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import ProgrammingError
 
+from sqlalchemy import func
+
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
 from app.models.user_profile import UserProfile
@@ -86,33 +88,70 @@ def login_user_with_credentials(db: Session, email: str, password: str) -> Token
     return TokenResponse(access_token=token, token_type="bearer", user=user_response)
 
 
-def toggle_user_active(db: Session, user_id: int) -> dict:
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    user.is_active = not user.is_active
-    db.commit()
-    return {"message": f"User {'activated' if user.is_active else 'deactivated'}"}
-
-
 def list_all_users(db: Session) -> list[User]:
     return db.query(User).all()
 
 
-def ban_user(db: Session, user_id: int) -> dict:
+VALID_ROLES = ("customer", "admin")
+
+
+def _house_seller_email() -> str:
+    from app.services.product_service import HOUSE_SELLER_EMAIL
+
+    return HOUSE_SELLER_EMAIL
+
+
+def _other_active_admins(db: Session, user_id: int) -> int:
+    return (
+        db.query(func.count(User.id))
+        .filter(User.role == "admin", User.is_active.is_(True), User.id != user_id)
+        .scalar()
+        or 0
+    )
+
+
+def _guard_target(db: Session, actor: User, user_id: int) -> User:
+    """Nobody edits their own admin access, and the house seller is not a person."""
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    user.is_active = False
-    db.commit()
-    return {"message": "User banned successfully"}
+    if user.id == actor.id:
+        raise HTTPException(status_code=400, detail="You cannot change your own access")
+    if user.email == _house_seller_email():
+        raise HTTPException(status_code=400, detail="The house seller account is not managed here")
+    return user
 
 
-def make_user_admin(db: Session, user_id: int) -> dict:
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    user.is_admin = True
-    user.role = "admin"
+def set_user_active(db: Session, actor: User, user_id: int, is_active: bool) -> dict:
+    """Open or close an account, without ever locking the last admin out."""
+    user = _guard_target(db, actor, user_id)
+    if not is_active and user.role == "admin" and _other_active_admins(db, user.id) == 0:
+        raise HTTPException(status_code=400, detail="At least one admin has to stay active")
+    user.is_active = is_active
     db.commit()
-    return {"message": "User is now an admin"}
+    return {
+        "id": user.id,
+        "is_active": user.is_active,
+        "message": f"User {'activated' if is_active else 'deactivated'}",
+    }
+
+
+def set_user_role(db: Session, actor: User, user_id: int, role: str) -> dict:
+    role_map = {
+        "ADMIN": "admin",
+        "ADMINISTRATOR": "admin",
+        "MEMBER": "customer",
+        "CUSTOMER": "customer",
+    }
+    new_role = role_map.get(role.upper(), role.lower())
+    if new_role not in VALID_ROLES:
+        raise HTTPException(status_code=400, detail="Role must be customer or admin")
+    user = _guard_target(db, actor, user_id)
+    if user.role == "seller":
+        raise HTTPException(status_code=400, detail="This account sells here; its shop is managed on the sellers screen")
+    if new_role != "admin" and user.role == "admin" and _other_active_admins(db, user.id) == 0:
+        raise HTTPException(status_code=400, detail="At least one admin has to stay")
+    user.role = new_role
+    user.is_admin = new_role == "admin"
+    db.commit()
+    return {"id": user.id, "role": user.role, "message": f"User role updated to {user.role}"}

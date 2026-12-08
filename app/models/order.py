@@ -26,6 +26,9 @@ class Order(Base):
     shipping_address = Column(Text, nullable=False)
     contact_name = Column(String(100), nullable=True)
     contact_phone = Column(String(30), nullable=True)
+    # Set by the checkout screen so a double-tap or a retried request cannot
+    # place the same order twice.
+    idempotency_key = Column(String(64), nullable=True)
     notes = Column(Text, nullable=True)
     created_at = Column(
         DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
@@ -41,9 +44,18 @@ class Order(Base):
     user = relationship("User", back_populates="orders")
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
 
+    @property
+    def amount_due(self):
+        """What the buyer still owes: the order total minus cancelled lines."""
+        return sum(
+            (item.subtotal for item in self.items if item.status != "cancelled"),
+            start=0,
+        )
+
     __table_args__ = (
         Index("idx_orders_user", "user_id"),
         Index("idx_orders_status", "status"),
+        Index("uq_orders_idempotency", "user_id", "idempotency_key", unique=True),
         CheckConstraint("total_amount >= 0", name="ck_orders_total"),
     )
 

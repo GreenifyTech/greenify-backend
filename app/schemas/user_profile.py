@@ -1,16 +1,16 @@
 from datetime import datetime, date
 from typing import Optional, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class UserProfileCreate(BaseModel):
-    full_name: str
-    phone: str = ""
-    address: str = ""
-    city: Optional[str] = None
-    postal_code: Optional[str] = None
-    profile_image: Optional[str] = None
+    full_name: str = Field(max_length=255)
+    phone: str = Field(default="", max_length=20)
+    address: str = Field(default="", max_length=255)
+    city: Optional[str] = Field(default=None, max_length=100)
+    postal_code: Optional[str] = Field(default=None, max_length=20)
+    profile_image: Optional[str] = Field(default=None, max_length=255)
     date_of_birth: Optional[date] = None
     gender: Optional[Literal["male", "female"]] = None
     preferred_language: str = "en"
@@ -19,12 +19,12 @@ class UserProfileCreate(BaseModel):
 
 
 class UserProfileUpdate(BaseModel):
-    full_name: Optional[str] = None
-    phone: Optional[str] = None
-    address: Optional[str] = None
-    city: Optional[str] = None
-    postal_code: Optional[str] = None
-    profile_image: Optional[str] = None
+    full_name: Optional[str] = Field(default=None, max_length=255)
+    phone: Optional[str] = Field(default=None, max_length=20)
+    address: Optional[str] = Field(default=None, max_length=255)
+    city: Optional[str] = Field(default=None, max_length=100)
+    postal_code: Optional[str] = Field(default=None, max_length=20)
+    profile_image: Optional[str] = Field(default=None, max_length=255)
     date_of_birth: Optional[date] = None
     gender: Optional[Literal["male", "female"]] = None
     preferred_language: Optional[str] = None

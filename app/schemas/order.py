@@ -16,12 +16,14 @@ class OrderItemCreate(BaseModel):
 
 class OrderCreate(BaseModel):
     items: List[OrderItemCreate]
-    payment_method: str = "cash_on_delivery"
-    transaction_id: Optional[str] = None
+    payment_method: str = Field(default="cash_on_delivery", max_length=50)
+    transaction_id: Optional[str] = Field(default=None, max_length=100)
     shipping_address: str = Field(min_length=5, max_length=500)
     contact_name: Optional[str] = Field(default=None, max_length=100)
     contact_phone: Optional[str] = Field(default=None, max_length=30)
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(default=None, max_length=1000)
+    # The same key on a retried submit returns the order already placed.
+    idempotency_key: Optional[str] = Field(default=None, min_length=8, max_length=64)
 
     @field_validator("shipping_address", "contact_name", "notes")
     @classmethod
@@ -52,6 +54,7 @@ class OrderItemResponse(BaseModel):
     item_name: str
     item_name_ar: Optional[str] = None
     image_url: Optional[str] = None
+    status: str
     unit_price: Decimal
     quantity: int
     subtotal: Decimal
@@ -65,6 +68,7 @@ class OrderItemResponse(BaseModel):
 class OrderResponse(BaseModel):
     id: int
     total_amount: Decimal
+    amount_due: Decimal
     status: str
     payment_method: str
     payment_status: str

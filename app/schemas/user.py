@@ -1,15 +1,15 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 
 class UserRegister(BaseModel):
-    full_name: str
-    email: EmailStr
-    password: str
-    phone: Optional[str] = None
-    address: Optional[str] = None
+    full_name: str = Field(min_length=1, max_length=100)
+    email: EmailStr = Field(max_length=150)
+    password: str = Field(min_length=8, max_length=128)
+    phone: Optional[str] = Field(default=None, max_length=50)
+    address: Optional[str] = Field(default=None, max_length=500)
 
 
 class UserLogin(BaseModel):
@@ -18,8 +18,8 @@ class UserLogin(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=150)
+    password: str = Field(max_length=128)
 
 
 class UserResponse(BaseModel):
@@ -45,5 +45,5 @@ class TokenResponse(BaseModel):
 
 
 class UserRoleUpdate(BaseModel):
-    role: str
+    role: str = Field(max_length=20)
 

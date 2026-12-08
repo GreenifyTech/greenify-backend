@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class LowStockProduct(BaseModel):
@@ -41,4 +41,4 @@ class SellerOrderLine(BaseModel):
 
 
 class ItemStatusUpdate(BaseModel):
-    status: str
+    status: str = Field(max_length=20)

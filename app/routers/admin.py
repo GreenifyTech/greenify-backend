@@ -12,12 +12,7 @@ from app.schemas.order import OrderResponse
 from app.schemas.user import UserResponse
 from app.services.product_service import set_product_active
 from app.services.review_service import admin_delete_review
-from app.services.auth_service import (
-    list_all_users,
-    ban_user,
-    make_user_admin,
-    toggle_user_active,
-)
+from app.services.auth_service import list_all_users, set_user_active, set_user_role
 from app.services.order_service import (
     admin_all_orders,
     admin_order_lines,
@@ -43,6 +38,14 @@ class PaymentStatusUpdate(BaseModel):
 
 class ProductActiveUpdate(BaseModel):
     is_active: bool
+
+
+class UserActiveUpdate(BaseModel):
+    is_active: bool
+
+
+class UserRoleSet(BaseModel):
+    role: str
 
 
 @router.get("/stats")
@@ -133,31 +136,25 @@ def all_users(
     return list_all_users(db=db)
 
 
-@router.patch("/users/{user_id}/ban")
-def admin_ban_user(
+@router.patch("/users/{user_id}/active")
+def admin_set_user_active(
     user_id: int,
+    payload: UserActiveUpdate,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ):
-    return ban_user(db=db, user_id=user_id)
+    """Open or close an account. The server refuses to strand the last admin."""
+    return set_user_active(db=db, actor=admin, user_id=user_id, is_active=payload.is_active)
 
 
-@router.patch("/users/{user_id}/make-admin")
-def admin_make_user_admin(
+@router.patch("/users/{user_id}/role")
+def admin_set_user_role(
     user_id: int,
+    payload: UserRoleSet,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
+    admin: User = Depends(get_current_admin),
 ):
-    return make_user_admin(db=db, user_id=user_id)
-
-
-@router.put("/users/{user_id}/toggle-active")
-def admin_toggle_user_active(
-    user_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_admin),
-):
-    return toggle_user_active(db=db, user_id=user_id)
+    return set_user_role(db=db, actor=admin, user_id=user_id, role=payload.role)
 
 
 @router.get("/order-lines")
@@ -201,7 +198,8 @@ def sellers(
 
     rows = (
         db.query(User, func.count(Product.id))
-        .join(Product, Product.seller_id == User.id)
+        .outerjoin(Product, Product.seller_id == User.id)
+        .filter(User.role == "seller")
         .group_by(User.id)
         .order_by(User.full_name.asc())
         .all()

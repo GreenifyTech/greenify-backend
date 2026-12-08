@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import List, Optional
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class SellerBrief(BaseModel):
@@ -14,8 +14,8 @@ class SellerBrief(BaseModel):
 
 
 class CategoryCreate(BaseModel):
-    name: str
-    name_ar: Optional[str] = None
+    name: str = Field(min_length=1, max_length=100)
+    name_ar: Optional[str] = Field(default=None, max_length=100)
     description: Optional[str] = None
     parent_id: Optional[int] = None
 
@@ -41,20 +41,20 @@ class CategoryResponse(BaseModel):
 
 class ProductCreate(BaseModel):
     category_id: int
-    name: str
-    name_ar: Optional[str] = None
+    name: str = Field(min_length=1, max_length=200)
+    name_ar: Optional[str] = Field(default=None, max_length=200)
     description: Optional[str] = None
     description_ar: Optional[str] = None
     price: Decimal
     discount_price: Optional[Decimal] = None
     stock: int = 0
     is_featured: bool = False
-    image_url: Optional[str] = None
-    image_public_id: Optional[str] = None
-    product_type: str = "PLANT"
-    target_pest: Optional[str] = None
+    image_url: Optional[str] = Field(default=None, max_length=500)
+    image_public_id: Optional[str] = Field(default=None, max_length=200)
+    product_type: str = Field(default="PLANT", max_length=50)
+    target_pest: Optional[str] = Field(default=None, max_length=200)
     usage_instructions: Optional[str] = None
-    phi: Optional[str] = None
+    phi: Optional[str] = Field(default=None, max_length=100)
     seller_id: Optional[int] = None
 
     @field_validator("stock")
@@ -73,20 +73,20 @@ class ProductCreate(BaseModel):
 
 class ProductUpdate(BaseModel):
     category_id: Optional[int] = None
-    name: Optional[str] = None
-    name_ar: Optional[str] = None
+    name: Optional[str] = Field(default=None, max_length=200)
+    name_ar: Optional[str] = Field(default=None, max_length=200)
     description: Optional[str] = None
     description_ar: Optional[str] = None
     price: Optional[Decimal] = None
     discount_price: Optional[Decimal] = None
     stock: Optional[int] = None
     is_featured: Optional[bool] = None
-    image_url: Optional[str] = None
+    image_url: Optional[str] = Field(default=None, max_length=500)
     is_active: Optional[bool] = None
-    product_type: Optional[str] = None
-    target_pest: Optional[str] = None
+    product_type: Optional[str] = Field(default=None, max_length=50)
+    target_pest: Optional[str] = Field(default=None, max_length=200)
     usage_instructions: Optional[str] = None
-    phi: Optional[str] = None
+    phi: Optional[str] = Field(default=None, max_length=100)
     seller_id: Optional[int] = None
 
     @field_validator("stock")

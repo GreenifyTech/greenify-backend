@@ -1,0 +1,40 @@
+# Render blueprint for the Greenify API.
+# The database is created separately (Render Postgres or any hosted Postgres);
+# paste its connection string into DATABASE_URL when Render asks for it.
+services:
+  - type: web
+    name: greenify-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DEBUG
+        value: "false"
+      # Generated once by Render and never shown again. Rotating it signs
+      # everyone out.
+      - key: SECRET_KEY
+        generateValue: true
+      # postgresql://user:password@host:5432/database
+      - key: DATABASE_URL
+        sync: false
+      # The Vercel URL, exactly, no trailing slash. Drives CORS.
+      - key: FRONTEND_URL
+        sync: false
+      # Rate limits read the real client IP from the proxy header.
+      - key: TRUST_FORWARDED_FOR
+        value: "true"
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: AI_MODEL
+        value: nvidia/nemotron-3-ultra-550b-a55b:free
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

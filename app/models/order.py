@@ -24,6 +24,9 @@ class Order(Base):
     payment_verified = Column(Boolean, default=False, server_default=text("false"))
     transaction_id = Column(String(100), nullable=True)
     shipping_address = Column(Text, nullable=False)
+    # Kept apart from the free-text address so delivery can be grouped by
+    # governorate later without parsing the blob.
+    shipping_governorate = Column(String(100), nullable=True)
     contact_name = Column(String(100), nullable=True)
     contact_phone = Column(String(30), nullable=True)
     # Set by the checkout screen so a double-tap or a retried request cannot

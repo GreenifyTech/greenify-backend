@@ -93,6 +93,7 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         payment_method=payload.payment_method,
         transaction_id=payload.transaction_id or (payment_details.get("transaction_id") if payload.payment_method == "card" else None),
         shipping_address=payload.shipping_address,
+        shipping_governorate=payload.shipping_governorate,
         contact_name=payload.contact_name or user.full_name,
         contact_phone=payload.contact_phone or user.phone,
         notes=payload.notes,

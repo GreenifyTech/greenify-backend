@@ -21,6 +21,8 @@ def get_cart(db: Session, user: User) -> dict:
                 "id": item.id,
                 "product_id": item.product_id,
                 "product_name": item.product.name,
+                # The Arabic name travels with the line so a cart in Arabic reads in Arabic.
+                "product_name_ar": item.product.name_ar,
                 "product_image": item.product.image_url,
                 "price": float(item.product.price),
                 "discount_price": float(item.product.discount_price) if item.product.discount_price else None,

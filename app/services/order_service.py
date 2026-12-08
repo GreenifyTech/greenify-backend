@@ -51,13 +51,22 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         for product in db.query(Product).filter(Product.id.in_(wanted.keys())).all()
     }
 
+    # A closed seller cannot log in to fulfil, so their lines are not for sale.
+    closed_sellers = {
+        seller_id
+        for (seller_id,) in db.query(Product.seller_id)
+        .join(User, User.id == Product.seller_id)
+        .filter(Product.id.in_(wanted.keys()), User.is_active.is_(False))
+        .all()
+    }
+
     total = Decimal("0.00")
     order_items_to_create = []
 
     for product_id in sorted(wanted):
         quantity = wanted[product_id]
         product = products.get(product_id)
-        if not product or not product.is_active:
+        if not product or not product.is_active or product.seller_id in closed_sellers:
             raise HTTPException(status_code=400, detail=f"Product {product_id} is no longer available")
         if product.stock < quantity:
             raise HTTPException(status_code=400, detail=f"Insufficient stock for product {product.name}")

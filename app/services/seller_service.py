@@ -50,6 +50,8 @@ def update_seller_product(db: Session, seller: User, product_id: int, payload: P
     _own_product(db, seller, product_id)
     data = payload.model_dump(exclude_unset=True)
     data.pop("seller_id", None)
+    # Visibility stays an admin switch: a seller must not undo a hidden listing.
+    data.pop("is_active", None)
     return update_product(db=db, product_id=product_id, payload=ProductUpdate(**data))
 
 

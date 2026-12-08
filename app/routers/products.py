@@ -102,7 +102,7 @@ def get_product_viewers(product_id: int, request: Request):
 
 @router.get("/{product_id}", response_model=ProductResponse)
 def product_get(product_id: int, db: Session = Depends(get_db)):
-    return get_product(db=db, product_id=product_id)
+    return get_product(db=db, product_id=product_id, require_open_seller=True)
 
 
 @router.post("", response_model=ProductResponse, status_code=201)

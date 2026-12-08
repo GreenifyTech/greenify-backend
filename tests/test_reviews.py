@@ -12,6 +12,7 @@ from app.core.security import hash_password
 from app.database import Base, SessionLocal, engine
 from app.main import app
 from app.models.category import Category
+from app.models.order import Order, OrderItem
 from app.models.product import Product
 from app.models.user import User
 
@@ -109,7 +110,7 @@ def test_rating_bounds_and_auth(client):
     assert client.post(f"/api/products/{pid}/reviews", json={"rating": 4}).status_code == 401
 
 
-def test_verified_purchase_after_ordering(client):
+def test_verified_purchase_follows_delivery(client):
     pid = product_row().id
     headers = login(client, "two@review.example.com")
     order = client.post("/api/orders", json={
@@ -118,9 +119,25 @@ def test_verified_purchase_after_ordering(client):
         "shipping_address": "Cairo",
     }, headers=headers)
     assert order.status_code in (200, 201), order.text
+    # A COD order that has not arrived is not a purchase yet.
     response = client.post(f"/api/products/{pid}/reviews", json={"rating": 5}, headers=headers)
     assert response.status_code == 201
-    assert response.json()["verified_purchase"] is True
+    assert response.json()["verified_purchase"] is False
+
+    db = SessionLocal()
+    try:
+        line = (db.query(OrderItem).filter(OrderItem.product_id == pid)
+                .order_by(OrderItem.id.desc()).first())
+        line.status = "delivered"
+        db.get(Order, line.order_id).status = "delivered"
+        db.commit()
+    finally:
+        db.close()
+
+    # Once it is delivered, the badge follows.
+    updated = client.post(f"/api/products/{pid}/reviews", json={"rating": 5}, headers=headers)
+    assert updated.status_code == 201
+    assert updated.json()["verified_purchase"] is True
 
 
 def test_delete_own_review_recalculates(client):

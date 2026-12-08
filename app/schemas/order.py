@@ -10,7 +10,6 @@ from app.schemas.product import ProductResponse
 
 class OrderItemCreate(BaseModel):
     product_id: Optional[int] = None
-    bouquet_id: Optional[int] = None
     quantity: int = Field(ge=1, le=99)
 
 
@@ -24,6 +23,14 @@ class OrderCreate(BaseModel):
     notes: Optional[str] = Field(default=None, max_length=1000)
     # The same key on a retried submit returns the order already placed.
     idempotency_key: Optional[str] = Field(default=None, min_length=8, max_length=64)
+
+    @field_validator("shipping_address")
+    @classmethod
+    def _address_long_enough(cls, value):
+        # min_length is measured before trimming, so "  a  " would pass it.
+        if isinstance(value, str) and len(value.strip()) < 5:
+            raise ValueError("Enter the address the courier should deliver to")
+        return value
 
     @field_validator("shipping_address", "contact_name", "notes")
     @classmethod

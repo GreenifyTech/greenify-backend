@@ -107,8 +107,18 @@ def _apply_filters(
     include_inactive: bool = False,
     with_category: bool = True,
 ):
+    # The price a buyer pays: a discount replaces the list price everywhere the
+    # shop filters or sorts on price.
+    effective_price = func.coalesce(Product.discount_price, Product.price)
+
     if not include_inactive:
-        query = query.filter(Product.is_active == True)  # noqa: E712
+        # A closed seller's shop leaves the catalogue with them, because the
+        # account can no longer log in to fulfil an order. House stock (no
+        # seller) stays on sale.
+        query = query.outerjoin(User, User.id == Product.seller_id).filter(
+            Product.is_active == True,  # noqa: E712
+            or_(Product.seller_id.is_(None), User.is_active == True),  # noqa: E712
+        )
 
     if product_type:
         query = query.filter(Product.product_type == product_type)
@@ -129,9 +139,9 @@ def _apply_filters(
     if category_id:
         query = query.filter(Product.category_id.in_(_category_ids_with_children(db, category_id)))
     if min_price is not None:
-        query = query.filter(Product.price >= min_price)
+        query = query.filter(effective_price >= min_price)
     if max_price is not None:
-        query = query.filter(Product.price <= max_price)
+        query = query.filter(effective_price <= max_price)
     if is_featured is not None:
         query = query.filter(Product.is_featured == is_featured)
     if min_rating is not None:
@@ -144,10 +154,11 @@ def _apply_filters(
 
 
 def _order(query, sort: str):
+    effective_price = func.coalesce(Product.discount_price, Product.price)
     if sort == "price_asc":
-        return query.order_by(Product.price.asc(), Product.id.asc())
+        return query.order_by(effective_price.asc(), Product.id.asc())
     if sort == "price_desc":
-        return query.order_by(Product.price.desc(), Product.id.desc())
+        return query.order_by(effective_price.desc(), Product.id.desc())
     if sort == "newest":
         return query.order_by(Product.created_at.desc(), Product.id.desc())
     if sort == "rating":
@@ -265,13 +276,17 @@ def product_facets(
     }
 
 
-def get_product(db: Session, product_id: int) -> Product:
-    product = (
+def get_product(db: Session, product_id: int, require_open_seller: bool = False) -> Product:
+    query = (
         db.query(Product)
         .options(joinedload(Product.category), joinedload(Product.seller))
         .filter(Product.id == product_id, Product.is_active == True)  # noqa: E712
-        .first()
     )
+    if require_open_seller:
+        query = query.outerjoin(User, User.id == Product.seller_id).filter(
+            or_(Product.seller_id.is_(None), User.is_active == True)  # noqa: E712
+        )
+    product = query.first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
     return product

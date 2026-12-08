@@ -36,6 +36,8 @@ def _refresh_rating(db: Session, product: Product) -> None:
 
 
 def _bought_it(db: Session, user: User, product_id: int) -> bool:
+    """A verified purchase is one that arrived: a pending or cancelled COD order
+    is not a purchase yet."""
     return (
         db.query(OrderItem.id)
         .join(Order, Order.id == OrderItem.order_id)
@@ -43,6 +45,7 @@ def _bought_it(db: Session, user: User, product_id: int) -> bool:
             Order.user_id == user.id,
             OrderItem.product_id == product_id,
             Order.status != "cancelled",
+            OrderItem.status == "delivered",
         )
         .first()
         is not None
@@ -131,6 +134,12 @@ def admin_delete_review(db: Session, review_id: int) -> None:
     if not review:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
     product = db.query(Product).filter(Product.id == review.product_id).with_for_update().first()
+    # Re-read under the lock: the author may have deleted it in the same breath,
+    # and deleting a row loaded before the lock raises StaleDataError.
+    review = db.query(Review).filter(Review.id == review_id).with_for_update().first()
+    if not review:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
     db.delete(review)
     db.flush()
     if product:

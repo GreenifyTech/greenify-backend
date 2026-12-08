@@ -5,23 +5,20 @@ from app.core.ratelimit import rate_limit
 from app.database import get_db
 from app.models.analytics_logs import DiagnosticLog
 from app.schemas.ai import DiagnoseRequest, DiagnoseResponse
-from app.services.ai_service import diagnose_plant
+from app.services.ai_service import answer_plant_question
 
 router = APIRouter(prefix="/api/ai", tags=["AI Plant Doctor"])
 
 
 @router.post("/diagnose", response_model=DiagnoseResponse, dependencies=[Depends(rate_limit(20, 60, "ai_doctor"))])
 def diagnose(payload: DiagnoseRequest, db: Session = Depends(get_db)):
-    result = diagnose_plant(payload.symptoms)
-    
-    # Log the request for analytics
-    new_log = DiagnosticLog(
-        symptoms=payload.symptoms,
-        detected_disease=result.get("possible_disease"),
-        # We could also get user_id from token if we wanted to make it authenticated
-    )
-    db.add(new_log)
-    db.commit()
-    
-    return result
+    result = answer_plant_question(payload.symptoms, payload.lang, payload.mode)
 
+    # The log keeps what the question was about, not who asked it.
+    label = result.get("possible_disease") or result.get("possible_disease_ar") or ""
+    if result.get("source") == "rules" and result.get("reason"):
+        label = f"{label} [{result['reason']}]"[:255]
+    db.add(DiagnosticLog(symptoms=payload.symptoms, detected_disease=label[:255]))
+    db.commit()
+
+    return result

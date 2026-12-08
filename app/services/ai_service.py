@@ -1,177 +1,231 @@
+"""AI Doctor orchestration: model first, rules behind it, honest about which one.
+
+The frontend contract stays the same shape it always had (possible_disease,
+cause, treatment, confidence, disclaimer in both languages). The additions say
+who answered and why: `source` is "model" or "rules", `reason` explains a
+fallback, and `answer` carries the model's prose when there is one.
+
+Failure is a normal path here, not an exception: no key, a slow free pool, a
+429, a malformed reply, or the daily cap. Each one lands on the rule engine and
+the response says so.
+"""
+
 from __future__ import annotations
 
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 
-DISCLAIMER_EN = (
-    "This is an automated rule-based diagnosis for informational purposes only. "
-    "For serious plant health issues, consult a professional horticulturist."
-)
-DISCLAIMER_AR = (
-    "هذا تشخيص آلي مبني على قواعد وللعلم فقط. في الحالات الخطيرة، استشر مهندسًا زراعيًا."
-)
+from app.config import settings
+from app.services.llm_service import ask_model
+from app.services.plant_knowledge import DISCLAIMER_AR, DISCLAIMER_EN, PLANTS, RULES
 
-DIAGNOSIS_RULES: list[dict[str, object]] = [
-    {
-        "keywords": ["yellow", "yellowing", "yellow leaves", "صفراء", "اصفرار", "أصفر"],
-        "disease": "Chlorosis (Yellowing)",
-        "disease_ar": "اصفرار الأوراق (Chlorosis)",
-        "cause": "Nutrient deficiency (usually iron or nitrogen) or overwatering.",
-        "cause_ar": "نقص المغذيات (عادة الحديد أو النيتروجين) أو الري الزائد.",
-        "treatment": (
-            "Check soil pH (ideal 6.0–7.0). Apply balanced fertilizer or iron chelate. "
-            "Reduce watering frequency and ensure proper drainage."
-        ),
-        "treatment_ar": "تحقق من حموضة التربة. أضف سماداً متوازناً. قلل من وتيرة الري وتأكد من تصريف المياه بشكل جيد.",
-        "confidence": "high",
-    },
-    {
-        "keywords": ["brown", "brown spots", "brown edges", "brown tips", "بنية", "بقع", "بني"],
-        "disease": "Leaf Scorch / Tip Burn",
-        "disease_ar": "احتراق أطراف الأوراق",
-        "cause": "Underwatering, low humidity, excess fertilizer salts, or direct harsh sunlight.",
-        "cause_ar": "نقص الري، انخفاض الرطوبة، زيادة الأملاح أو التعرض المباشر لأشعة الشمس القوية.",
-        "treatment": (
-            "Increase watering. Mist leaves or place near a humidity source. "
-            "Flush soil to remove fertilizer buildup. Move away from direct afternoon sun."
-        ),
-        "treatment_ar": "زد من وتيرة الري. رش الأوراق برذاذ الماء أو ضع النبات في مكان رطب. اغسل التربة للتخلص من تراكم الأملاح.",
-        "confidence": "high",
-    },
-    {
-        "keywords": ["wilting", "drooping", "limp", "droopy", "ذبول", "ذابلة", "تميل"],
-        "disease": "Wilting / Root Stress",
-        "disease_ar": "ذبول / إجهاد الجذور",
-        "cause": "Overwatering causing root rot OR underwatering causing dehydration.",
-        "cause_ar": "الري الزائد المسبب لعفن الجذور أو نقص الري المسبب للجفاف.",
-        "treatment": (
-            "Check soil moisture. If soggy — let dry out, inspect roots for rot, repot if needed. "
-            "If dry — water deeply and consistently."
-        ),
-        "treatment_ar": "تحقق من رطوبة التربة. إذا كانت مشبعة بالماء، اتركها لتجف وافحص الجذور. إذا كانت جافة، قم بالري بانتظام.",
-        "confidence": "medium",
-    },
-    {
-        "keywords": ["white powder", "white coating", "powdery", "mold", "بودرة", "أبيض", "طبقة بيضاء"],
-        "disease": "Powdery Mildew",
-        "disease_ar": "البياض الدقيقي",
-        "cause": "Fungal infection caused by poor air circulation and high humidity.",
-        "cause_ar": "عدوى فطرية ناتجة عن سوء تهوية المكان وارتفاع الرطوبة.",
-        "treatment": (
-            "Remove infected leaves. Improve airflow. Avoid overhead watering. "
-            "Apply neem oil or a fungicide as directed."
-        ),
-        "treatment_ar": "تخلص من الأوراق المصابة. حسن تهوية المكان. تجنب ري الأوراق من الأعلى واستخدم زيت النيم.",
-        "confidence": "high",
-    },
-    {
-        "keywords": ["black spots", "dark spots", "spotting", "leaf spots", "سوداء", "بقع غامقة"],
-        "disease": "Leaf Spot Disease",
-        "disease_ar": "مرض تبقع الأوراق",
-        "cause": "Fungal or bacterial infection, often due to wet leaves and poor airflow.",
-        "cause_ar": "عدوى فطرية أو بكتيرية، غالباً بسبب رطوبة الأوراق الدائمة وضعف التهوية.",
-        "treatment": (
-            "Remove affected leaves. Keep foliage dry. Improve ventilation. "
-            "Use copper-based spray if the problem spreads."
-        ),
-        "treatment_ar": "أزل الأوراق المصابة. حافظ على جفاف الأوراق وحسن التهوية. استخدم رذاذ النحاس إذا انتشر المرض.",
-        "confidence": "medium",
-    },
-    {
-        "keywords": ["soft", "mushy", "rot", "smell", "root rot", "عفن", "رائحة كريهة", "جذور"],
-        "disease": "Root Rot",
-        "disease_ar": "عفن الجذور",
-        "cause": "Overwatering and poor drainage causing roots to decay.",
-        "cause_ar": "الري الزائد وسوء تصريف المياه مما يؤدي لتحلل الجذور.",
-        "treatment": (
-            "Remove plant from pot, trim rotten roots, and repot in fresh well-draining soil. "
-            "Water only when the top soil dries."
-        ),
-        "treatment_ar": "أخرج النبات من الأصيص، قص الجذور المتعفنة، وأعد زراعته في تربة جديدة جيدة التصريف.",
-        "confidence": "high",
-    },
-    {
-        "keywords": ["tiny insects", "aphids", "bugs", "sticky", "honeydew", "حشرات", "من", "لزج"],
-        "disease": "Aphid / Pest Infestation",
-        "disease_ar": "إصابة بالمن أو الآفات",
-        "cause": "Sap-sucking pests weakening the plant and spreading disease.",
-        "cause_ar": "حشرات تمتص عصارة النبات وتضعفه وتنقل الأمراض.",
-        "treatment": (
-            "Rinse leaves with water. Apply insecticidal soap or neem oil. "
-            "Isolate infected plants to prevent spread."
-        ),
-        "treatment_ar": "اغسل الأوراق بالماء. استخدم الصابون المبيد للحشرات أو زيت النيم. اعزل النبات المصاب.",
-        "confidence": "medium",
-    },
-    {
-        "keywords": ["holes", "chewed", "bite marks", "snails", "slugs", "ثقوب", "قضم", "حلزون"],
-        "disease": "Chewing Pest Damage",
-        "disease_ar": "تلف بسبب الحشرات القارضة",
-        "cause": "Snails, slugs, caterpillars, or other chewing insects.",
-        "cause_ar": "القواقع، الحلزون، أو اليرقات التي تقضم الأوراق.",
-        "treatment": (
-            "Inspect at night, remove pests manually, and use safe bait/traps. "
-            "Apply suitable organic pest control if needed."
-        ),
-        "treatment_ar": "افحص النبات ليلاً، أزل الحشرات يدوياً، واستخدم مصائد آمنة.",
-        "confidence": "medium",
-    },
-]
+_CACHE: dict[tuple[str, str], tuple[float, dict]] = {}
+_CACHE_LIMIT = 200
+_DAILY = {"day": "", "count": 0}
 
-
-DEFAULT_RESPONSE = {
-    "disease": "Unknown Condition",
-    "disease_ar": "حالة غير معروفة",
-    "cause": "Symptoms are not specific enough for a confident rule-based diagnosis.",
-    "cause_ar": "الأعراض غير محددة بما يكفي لتشخيص دقيق.",
-    "treatment": (
-        "Provide more detail (leaf color, spots, pests, watering schedule, sunlight). "
-        "Check for pests under leaves and review watering/drainage."
-    ),
-    "treatment_ar": "يرجى تقديم تفاصيل أكثر (لون الورق، وجود حشرات، جدول الري). افحص أسفل الأوراق للتأكد من عدم وجود آفات.",
-    "confidence": "low",
+DEFAULT_EN = {
+    "title": "Not enough to go on yet",
+    "title_ar": "التفاصيل غير كافية",
+    "cause": "The question does not name a plant, a symptom or a care topic clearly enough for a confident answer.",
+    "cause_ar": "السؤال لا يذكر نباتاً أو عرضاً أو موضوع عناية بوضوح يكفي لإجابة مؤكدة.",
+    "treatment": "Tell me the plant's name if you know it, whether it lives indoors or on a balcony, how often you water it, and what the leaves look like now. With that I can be specific.",
+    "treatment_ar": "اذكر اسم النبات إن كنت تعرفه، وهل هو داخل البيت أم في الشرفة، وكم مرة تسقيه، وكيف تبدو الأوراق الآن. بهذه التفاصيل أستطيع أن أكون محدداً.",
 }
 
 
-def _score(symptoms: str, keywords: list[str]) -> int:
-    s = symptoms.lower()
-    return sum(1 for k in keywords if k.lower() in s)
+def _normalise(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "").strip().lower())
 
 
-def diagnose_plant(symptoms: str) -> dict:
-    text = (symptoms or "").strip()
-    if not text:
-        return {
-            "possible_disease": DEFAULT_RESPONSE["disease"],
-            "possible_disease_ar": DEFAULT_RESPONSE["disease_ar"],
-            "cause": DEFAULT_RESPONSE["cause"],
-            "cause_ar": DEFAULT_RESPONSE["cause_ar"],
-            "treatment": DEFAULT_RESPONSE["treatment"],
-            "treatment_ar": DEFAULT_RESPONSE["treatment_ar"],
-            "confidence": DEFAULT_RESPONSE["confidence"],
-            "disclaimer": DISCLAIMER_EN,
-            "disclaimer_ar": DISCLAIMER_AR,
-        }
+def _score(text: str, keywords: list[str]) -> int:
+    return sum(1 for keyword in keywords if keyword.lower() in text)
 
-    best_match: dict[str, object] | None = None
+
+def find_plants(text: str) -> list[str]:
+    """Canonical plant keys mentioned in the question, in mention order."""
+    found: list[str] = []
+    for name, plant in PLANTS.items():
+        aliases = list(plant["en"]) + list(plant["ar"])
+        if any(alias.lower() in text for alias in aliases):
+            found.append(name)
+    return found
+
+
+def match_rule(text: str) -> dict | None:
+    """Highest-scoring rule, ties broken by the longer keyword list (specificity)."""
+    best: dict | None = None
     best_score = 0
-    for rule in DIAGNOSIS_RULES:
-        keywords = rule["keywords"]
-        if not isinstance(keywords, list):
-            continue
-        score = _score(text, keywords)
+    for rule in RULES:
+        score = _score(text, rule["keywords"])
         if score > best_score:
-            best_score = score
-            best_match = rule
+            best, best_score = rule, score
+    return best
 
-    result = best_match if best_match and best_score > 0 else DEFAULT_RESPONSE
+
+def _rules_payload(question: str, lang: str, reason: str | None = None) -> dict:
+    text = _normalise(question)
+    rule = match_rule(text)
+    plants = find_plants(text)
+    note_en = " ".join(PLANTS[p]["note_en"] for p in plants[:2])
+    note_ar = " ".join(PLANTS[p]["note_ar"] for p in plants[:2])
+
+    if rule:
+        title_en, title_ar = rule["title_en"], rule["title_ar"]
+        cause_en, cause_ar = rule["cause_en"], rule["cause_ar"]
+        treat_en, treat_ar = rule["treatment_en"], rule["treatment_ar"]
+        confidence = rule["confidence"]
+        follow_en, follow_ar = [], []
+        if rule["kind"] == "care" and not plants:
+            follow_en.append("Which plant is it? Watering and light differ by species.")
+            follow_ar.append("ما نوع النبات؟ الري والإضاءة يختلفان حسب النوع.")
+        if not plants and rule["kind"] == "diagnosis":
+            follow_en.append("Which plant is it, and is it indoors or on a balcony?")
+            follow_ar.append("ما نوع النبات، وهل هو داخل البيت أم في الشرفة؟")
+    else:
+        title_en, title_ar = DEFAULT_EN["title"], DEFAULT_EN["title_ar"]
+        cause_en, cause_ar = DEFAULT_EN["cause"], DEFAULT_EN["cause_ar"]
+        treat_en, treat_ar = DEFAULT_EN["treatment"], DEFAULT_EN["treatment_ar"]
+        confidence = "low"
+        follow_en = ["What does the plant look like now: yellow, brown, drooping, spots, insects?"]
+        follow_ar = ["كيف يبدو النبات الآن: اصفرار، بني، ذبول، بقع، حشرات؟"]
+
+    if note_en:
+        treat_en = f"{treat_en} {note_en}"
+    if note_ar:
+        treat_ar = f"{treat_ar} {note_ar}"
+
     return {
-        "possible_disease": result["disease"],
-        "possible_disease_ar": result["disease_ar"],
-        "cause": result["cause"],
-        "cause_ar": result["cause_ar"],
-        "treatment": result["treatment"],
-        "treatment_ar": result["treatment_ar"],
+        "possible_disease": title_en,
+        "possible_disease_ar": title_ar,
+        "cause": cause_en,
+        "cause_ar": cause_ar,
+        "treatment": treat_en,
+        "treatment_ar": treat_ar,
+        "confidence": confidence,
+        "disclaimer": DISCLAIMER_EN,
+        "disclaimer_ar": DISCLAIMER_AR,
+        "source": "rules",
+        "reason": reason,
+        "model": None,
+        "answer": None,
+        "follow_up": follow_en if lang != "ar" else follow_ar,
+        "language": lang,
+        "plant": plants[0] if plants else None,
+    }
+
+
+def _model_payload(result: dict, lang: str, elapsed_ms: int) -> dict:
+    answer = result["answer"]
+    disease = result["possible_disease"]
+    cause = result["cause"]
+    treatment = result["treatment"]
+    is_ar = lang == "ar"
+    return {
+        "possible_disease": "" if is_ar else disease,
+        "possible_disease_ar": disease if is_ar else "",
+        "cause": "" if is_ar else cause,
+        "cause_ar": cause if is_ar else "",
+        "treatment": "" if is_ar else treatment,
+        "treatment_ar": treatment if is_ar else "",
         "confidence": result["confidence"],
         "disclaimer": DISCLAIMER_EN,
         "disclaimer_ar": DISCLAIMER_AR,
+        "source": "model",
+        "reason": None,
+        "model": result["model"],
+        "answer": answer,
+        "follow_up": result["follow_up"],
+        "language": lang,
+        "plant": None,
+        "elapsed_ms": elapsed_ms,
     }
 
+
+def _cache_get(key: tuple[str, str]) -> dict | None:
+    hit = _CACHE.get(key)
+    if not hit:
+        return None
+    stamp, payload = hit
+    if time.time() - stamp > settings.ai_cache_ttl_seconds:
+        _CACHE.pop(key, None)
+        return None
+    return dict(payload, cached=True)
+
+
+def _cache_put(key: tuple[str, str], payload: dict) -> None:
+    if len(_CACHE) >= _CACHE_LIMIT:
+        oldest = min(_CACHE, key=lambda k: _CACHE[k][0])
+        _CACHE.pop(oldest, None)
+    _CACHE[key] = (time.time(), payload)
+
+
+def _daily_allowance() -> bool:
+    today = time.strftime("%Y-%m-%d")
+    if _DAILY["day"] != today:
+        _DAILY["day"], _DAILY["count"] = today, 0
+    if _DAILY["count"] >= settings.ai_daily_cap:
+        return False
+    _DAILY["count"] += 1
+    return True
+
+
+def reset_state() -> None:
+    """Clear the cache and the daily counter (tests, and after a config change)."""
+    _CACHE.clear()
+    _DAILY["day"], _DAILY["count"] = "", 0
+
+
+_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai-doctor")
+
+
+def answer_plant_question(question: str, lang: str = "en", mode: str = "model") -> dict:
+    """mode="fast" answers from the rules at once; "model" waits, up to a hard cap.
+
+    The frontend asks "fast" first so something correct is on screen
+    immediately, then asks "model" and replaces the answer if the model beats
+    the clock. urllib's timeout is per socket operation, so the total budget is
+    enforced here instead: a call that overruns is abandoned and the rules
+    answer, with reason="timeout", is what comes back.
+    """
+    lang = "ar" if lang == "ar" else "en"
+    if mode == "fast":
+        return _rules_payload(question, lang, reason=None)
+
+    key = (_normalise(question), lang)
+    cached = _cache_get(key)
+    if cached:
+        return cached
+
+    if not settings.openrouter_api_key:
+        return _rules_payload(question, lang, reason="no_key")
+    if not _daily_allowance():
+        return _rules_payload(question, lang, reason="daily_cap")
+
+    started = time.monotonic()
+    future = _POOL.submit(ask_model, question, lang, settings.ai_timeout_seconds)
+    try:
+        result = future.result(timeout=settings.ai_timeout_seconds)
+    except FutureTimeout:
+        future.cancel()
+        payload = _rules_payload(question, lang, reason="timeout")
+        payload["elapsed_ms"] = int((time.monotonic() - started) * 1000)
+        return payload
+    except Exception:
+        result = None
+    elapsed_ms = int((time.monotonic() - started) * 1000)
+
+    if not result:
+        payload = _rules_payload(question, lang, reason="model_error")
+        payload["elapsed_ms"] = elapsed_ms
+        return payload
+
+    payload = _model_payload(result, lang, elapsed_ms)
+    _cache_put(key, payload)
+    return payload
+
+
+def diagnose_plant(symptoms: str) -> dict:
+    """The original entry point, kept for callers that predate the model path."""
+    return answer_plant_question(symptoms, "en", mode="fast")

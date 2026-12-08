@@ -71,10 +71,20 @@ def main(reset: bool = False):
     db = SessionLocal()
     try:
         pw = os.getenv("SEED_PASSWORD") or os.getenv("ADMIN_PASSWORD")
+        # SEED_DEMO_STAFF=0 seeds the catalogue and a buyer account only. The
+        # public instance runs with it off, so no admin or seller login exists
+        # there for a visitor to find.
+        demo_staff = (os.getenv("SEED_DEMO_STAFF", "1").strip().lower() not in {"0", "false", "no", "off"})
+        accounts = [("buyer", "Demo Buyer", "customer")]
+        if demo_staff:
+            accounts = [
+                ("admin", "Admin", "admin"),
+                ("seller1", "Green Valley Farm", "seller"),
+                ("seller2", "Nile Nursery", "seller"),
+            ] + accounts
         users = {}
         if pw:
-            for key, name, role in [("admin", "Admin", "admin"), ("seller1", "Green Valley Farm", "seller"),
-                                    ("seller2", "Nile Nursery", "seller"), ("buyer", "Demo Buyer", "customer")]:
+            for key, name, role in accounts:
                 email = f"{key}@greenify.local"
                 u = db.query(User).filter_by(email=email).first()
                 if not u:
@@ -86,8 +96,9 @@ def main(reset: bool = False):
         # has an owner and the seller screens can see it.
         house = db.query(User).filter_by(email="greenify@greenify.local").first()
         if not house:
+            house_pw = pw if (demo_staff and pw) else os.urandom(24).hex()
             house = User(full_name="Greenify", email="greenify@greenify.local",
-                         password=hash_password(pw or os.urandom(24).hex()), role="seller",
+                         password=hash_password(house_pw), role="seller",
                          is_active=True)
             db.add(house)
             db.flush()

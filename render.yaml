@@ -28,6 +28,11 @@ services:
       # Rate limits read the real client IP from the proxy header.
       - key: TRUST_FORWARDED_FOR
         value: "true"
+      # The seed script refuses a hosted database unless this is true. It stays
+      # false: demo users share one password, so a hosted seed needs a decision,
+      # not a shortcut.
+      - key: ALLOW_SEED_ON_HOSTED
+        value: "false"
       - key: OPENROUTER_API_KEY
         sync: false
       - key: AI_MODEL

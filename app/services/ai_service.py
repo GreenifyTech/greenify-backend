@@ -19,6 +19,7 @@ from concurrent.futures import TimeoutError as FutureTimeout
 
 from app.config import settings
 from app.services.llm_service import ask_model
+from app.services.knowledge_service import apply_overrides
 from app.services.plant_knowledge import DISCLAIMER_AR, DISCLAIMER_EN, PLANTS, RULES
 
 _CACHE: dict[tuple[str, str], tuple[float, dict]] = {}
@@ -64,12 +65,12 @@ def match_rule(text: str) -> dict | None:
     return best
 
 
-def _rules_payload(question: str, lang: str, reason: str | None = None) -> dict:
+def _rules_payload(question: str, lang: str, reason: str | None = None, edited: dict | None = None) -> dict:
     text = _normalise(question)
     rule = match_rule(text)
     plants = find_plants(text)
-    note_en = " ".join(PLANTS[p]["note_en"] for p in plants[:2])
-    note_ar = " ".join(PLANTS[p]["note_ar"] for p in plants[:2])
+    # An admin edit in the dashboard is applied here, on top of the written text.
+    rule, note_en, note_ar = apply_overrides(rule, plants, edited or {})
 
     if rule:
         title_en, title_ar = rule["title_en"], rule["title_ar"]
@@ -180,7 +181,7 @@ def reset_state() -> None:
 _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai-doctor")
 
 
-def answer_plant_question(question: str, lang: str = "en", mode: str = "model") -> dict:
+def answer_plant_question(question: str, lang: str = "en", mode: str = "model", edited: dict | None = None) -> dict:
     """mode="fast" answers from the rules at once; "model" waits, up to a hard cap.
 
     The frontend asks "fast" first so something correct is on screen
@@ -191,7 +192,7 @@ def answer_plant_question(question: str, lang: str = "en", mode: str = "model") 
     """
     lang = "ar" if lang == "ar" else "en"
     if mode == "fast":
-        return _rules_payload(question, lang, reason=None)
+        return _rules_payload(question, lang, reason=None, edited=edited)
 
     key = (_normalise(question), lang)
     cached = _cache_get(key)
@@ -199,9 +200,9 @@ def answer_plant_question(question: str, lang: str = "en", mode: str = "model") 
         return cached
 
     if not settings.openrouter_api_key:
-        return _rules_payload(question, lang, reason="no_key")
+        return _rules_payload(question, lang, reason="no_key", edited=edited)
     if not _daily_allowance():
-        return _rules_payload(question, lang, reason="daily_cap")
+        return _rules_payload(question, lang, reason="daily_cap", edited=edited)
 
     started = time.monotonic()
     future = _POOL.submit(ask_model, question, lang, settings.ai_timeout_seconds)
@@ -209,7 +210,7 @@ def answer_plant_question(question: str, lang: str = "en", mode: str = "model") 
         result = future.result(timeout=settings.ai_timeout_seconds)
     except FutureTimeout:
         future.cancel()
-        payload = _rules_payload(question, lang, reason="timeout")
+        payload = _rules_payload(question, lang, reason="timeout", edited=edited)
         payload["elapsed_ms"] = int((time.monotonic() - started) * 1000)
         return payload
     except Exception:
@@ -217,7 +218,7 @@ def answer_plant_question(question: str, lang: str = "en", mode: str = "model") 
     elapsed_ms = int((time.monotonic() - started) * 1000)
 
     if not result:
-        payload = _rules_payload(question, lang, reason="model_error")
+        payload = _rules_payload(question, lang, reason="model_error", edited=edited)
         payload["elapsed_ms"] = elapsed_ms
         return payload
 

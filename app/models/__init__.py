@@ -36,3 +36,4 @@ __all__ = [
     "SupportReply",
 ]
 from app.models.activity import ActivityLog  # noqa: E402,F401
+from app.models.ai_knowledge import AiKnowledgeEntry  # noqa: E402,F401

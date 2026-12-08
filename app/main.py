@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import engine, Base
-from app.routers import admin, ai_doctor, auth, bouquet, cart, categories, diagnosis, orders, products, profile, analytics, notifications, users, seller, reviews, stats, support
+from app.routers import admin, admin_knowledge, ai_doctor, auth, bouquet, cart, categories, diagnosis, orders, products, profile, analytics, notifications, users, seller, reviews, stats, support
 import app.models 
 
 
@@ -56,6 +56,7 @@ app.include_router(ai_doctor.router)
 app.include_router(profile.router)
 app.include_router(diagnosis.router)
 app.include_router(admin.router)
+app.include_router(admin_knowledge.router)
 app.include_router(analytics.router)
 app.include_router(notifications.router)
 app.include_router(users.router)

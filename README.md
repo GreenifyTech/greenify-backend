@@ -1,8 +1,8 @@
 # 🌱 GREENIFY — Smart Plant Care & E-Commerce System
 
 🎓 **Graduation Project — Helwan National University**
-Faculty of Commerce & Business Administration
-Business Informatics & Digital Transformation (BIDT)
+Faculty of Humanities, Commerce and Business Administration
+Business Informatics and Digital Transformation (BIDT)
 
 ---
 

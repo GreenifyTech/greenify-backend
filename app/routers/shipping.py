@@ -22,6 +22,11 @@ def _view(terms: dict) -> dict:
         "days_min": terms["days_min"],
         "days_max": terms["days_max"],
         "governorates": terms["governorates"],
+        "rates": [
+            {"fee": float(row["fee"]), "governorates": row["governorates"]}
+            for row in terms["rates"]
+        ],
+        "fees": {gov: float(value) for gov, value in terms["fees"].items()},
     }
 
 
@@ -34,6 +39,7 @@ class ShippingTermsUpdate(BaseModel):
     days_min: Optional[int] = Field(default=None, ge=0, le=60)
     days_max: Optional[int] = Field(default=None, ge=0, le=60)
     governorates: Optional[List[str]] = Field(default=None, max_length=40)
+    rates: Optional[List[dict]] = Field(default=None, max_length=10)
 
     @model_validator(mode="after")
     def _days_in_order(self):

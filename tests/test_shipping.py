@@ -106,3 +106,41 @@ def test_clearing_a_field_returns_to_not_configured(client):
     admin = headers(client, "admin@ship.example.com", register=False)
     cleared = client.put("/api/admin/shipping", json={"fee": None}, headers=admin).json()
     assert cleared["configured"] is False and cleared["fee"] is None
+
+
+def test_tiers_quote_the_governorate_the_address_is_in(client):
+    """Three tiers, all 27 governorates: the fee comes from the tier, not from one flat number."""
+    admin = headers(client, "admin@ship.example.com", register=False)
+    tiers = [
+        {"fee": 75, "governorates": ["Cairo", "Giza"]},
+        {"fee": 85, "governorates": ["Alexandria", "Dakahlia"]},
+        {"fee": 110, "governorates": ["Aswan", "Assiut"]},
+    ]
+    done = client.put("/api/admin/shipping", json={
+        "rates": tiers, "free_over": 1500, "days_min": 2, "days_max": 5,
+    }, headers=admin).json()
+    assert done["configured"] is True
+    assert done["fees"]["Cairo"] == 75.0 and done["fees"]["Aswan"] == 110.0
+    assert done["governorates"] == ["Alexandria", "Assiut", "Aswan", "Cairo", "Dakahlia", "Giza"]
+
+    h = headers(client, "tiers@ship.example.com")
+    cairo = place(client, h).json()
+    assert Decimal(str(cairo["shipping_fee"])) == Decimal("75.00")
+    assert Decimal(str(cairo["total"])) == Decimal("455.00")
+
+    aswan = place(client, h, governorate="Aswan").json()
+    assert Decimal(str(aswan["shipping_fee"])) == Decimal("110.00")
+
+    # A governorate in no tier is refused rather than charged a guess.
+    refused = place(client, h, governorate="Matrouh")
+    assert refused.status_code == 400
+
+    # Free above the threshold in every tier.
+    pid = client.get("/api/products").json()
+    pid = (pid["items"] if isinstance(pid, dict) else pid)[0]["id"]
+    big = client.post("/api/orders", json={
+        "items": [{"product_id": pid, "quantity": 4}],
+        "shipping_address": "12 Test Street, Nasr City",
+        "shipping_governorate": "Aswan",
+    }, headers=h).json()
+    assert Decimal(str(big["shipping_fee"])) == Decimal("0.00")

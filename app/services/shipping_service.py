@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models.setting import ShopSetting
 
-KEYS = ("fee", "free_over", "no_free_shipping", "days_min", "days_max", "governorates")
+KEYS = ("fee", "free_over", "no_free_shipping", "days_min", "days_max", "governorates", "rates")
 PREFIX = "shipping."
 TO_BE_CONFIRMED = "to_be_confirmed"
 QUOTED = "quoted"
@@ -35,6 +35,25 @@ def _money(value) -> Decimal | None:
     return number.quantize(Decimal("0.01")) if number >= 0 else None
 
 
+def _rates(raw_value) -> list[dict]:
+    """The per-governorate tiers, as stored. Anything malformed is dropped, not guessed."""
+    try:
+        rows = json.loads(raw_value or "[]")
+    except ValueError:
+        return []
+    if not isinstance(rows, list):
+        return []
+    out = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        fee = _money(row.get("fee"))
+        governorates = [str(item).strip() for item in (row.get("governorates") or []) if str(item).strip()]
+        if fee is not None and governorates:
+            out.append({"fee": fee, "governorates": governorates})
+    return out
+
+
 def get_terms(db: Session) -> dict:
     raw = _read(db)
     fee = _money(raw.get("fee")) if raw.get("fee") not in (None, "") else None
@@ -49,8 +68,13 @@ def get_terms(db: Session) -> dict:
         governorates = json.loads(raw.get("governorates") or "[]")
     except ValueError:
         governorates = []
+    rates = _rates(raw.get("rates"))
+    # One lookup from governorate to fee, so every screen resolves the same number.
+    fees = {gov: row["fee"] for row in rates for gov in row["governorates"]}
+    if fees:
+        governorates = sorted(fees)
     configured = (
-        fee is not None
+        (bool(fees) or fee is not None)
         and (free_over is not None or no_free)
         and days_min is not None
         and days_max is not None
@@ -59,6 +83,8 @@ def get_terms(db: Session) -> dict:
     return {
         "configured": configured,
         "fee": fee,
+        "rates": [{"fee": row["fee"], "governorates": row["governorates"]} for row in rates],
+        "fees": fees,
         "free_over": free_over,
         "no_free_shipping": no_free,
         "days_min": days_min,
@@ -78,7 +104,13 @@ def save_terms(db: Session, data: dict) -> dict:
             if row:
                 db.delete(row)
             continue
-        if name == "governorates":
+        if name == "rates":
+            clean = _rates(json.dumps(value, ensure_ascii=False, default=str))
+            stored = json.dumps(
+                [{"fee": str(row["fee"]), "governorates": sorted(row["governorates"])} for row in clean],
+                ensure_ascii=False,
+            )
+        elif name == "governorates":
             stored = json.dumps(sorted({str(item).strip() for item in value if str(item).strip()}), ensure_ascii=False)
         elif name == "no_free_shipping":
             stored = "1" if value else "0"
@@ -97,6 +129,7 @@ def quote(db: Session, items_total: Decimal, governorate: str | None) -> tuple[s
     terms = get_terms(db)
     if not terms["configured"]:
         return TO_BE_CONFIRMED, None
+    fees = terms["fees"]
     if governorate and governorate not in terms["governorates"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -104,4 +137,10 @@ def quote(db: Session, items_total: Decimal, governorate: str | None) -> tuple[s
         )
     if terms["free_over"] is not None and items_total >= terms["free_over"]:
         return QUOTED, Decimal("0.00")
+    if fees:
+        # A tiered shop quotes the tier the address falls in. No address yet is
+        # not a fee: it stays to be confirmed rather than charging the highest tier.
+        if not governorate:
+            return TO_BE_CONFIRMED, None
+        return QUOTED, fees[governorate]
     return QUOTED, terms["fee"]

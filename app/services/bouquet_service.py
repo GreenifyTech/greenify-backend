@@ -44,6 +44,7 @@ def create_bouquet(db: Session, user: User, payload: BouquetCreate) -> Bouquet:
         total_quantity=payload.total_quantity,
         estimated_price=price,
         notes=payload.notes,
+        reference_image_url=payload.reference_image_url,
         status="ordered" # Set to ordered immediately
     )
     db.add(bouquet)

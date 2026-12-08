@@ -24,6 +24,8 @@ class Bouquet(Base):
         Numeric(10, 2), nullable=False, server_default=text("0.00")
     )
     notes = Column(Text, nullable=True)
+    # The customer's reference photo for a custom request, stored by Cloudinary.
+    reference_image_url = Column(String(500), nullable=True)
     status = Column(
         String(20),
         nullable=False,

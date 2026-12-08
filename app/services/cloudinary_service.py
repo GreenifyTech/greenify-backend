@@ -21,6 +21,19 @@ def _credentials() -> dict:
     }
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/jpg"}
+
+
+def looks_like_image(data: bytes) -> bool:
+    """Check the bytes, not the name the client gave the file."""
+    if len(data) < 12:
+        return False
+    if data.startswith(b"\xff\xd8\xff"):
+        return True
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return True
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return True
+    return False
 ADMIN_MAX_SIZE = 5 * 1024 * 1024  # 5MB
 USER_MAX_SIZE = 2 * 1024 * 1024   # 2MB
 
@@ -42,6 +55,9 @@ def upload_image(file: Union[bytes, UploadFile], is_admin: bool = False) -> dict
     # Ensure file_bytes is a bytes-like object that has len()
     if not isinstance(file_bytes, (bytes, bytearray)):
         raise ValueError(f"Invalid file data. Expected bytes, got {type(file_bytes).__name__}")
+
+    if not looks_like_image(file_bytes):
+        raise ValueError("That file is not an image.")
 
     if len(file_bytes) > max_size:
         allowed_mb = max_size // (1024 * 1024)

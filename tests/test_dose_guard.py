@@ -1,0 +1,46 @@
+from app.services.ai_service import _model_payload, _rules_payload
+from app.services.dose_guard import LABEL_AR, LABEL_EN, guard_text, is_dose
+from app.services.plant_knowledge import RULES
+
+
+def test_dose_sentences_are_replaced_and_care_kept():
+    text = "Wash the leaves with water. Mix 5 ml of neem oil per litre and spray weekly. Move it to brighter light."
+    out, hit = guard_text(text, "en")
+    assert hit and "5 ml" not in out and LABEL_EN in out
+    assert "Wash the leaves with water." in out and "brighter light" in out
+
+
+def test_arabic_dose_with_arabic_digits():
+    out, hit = guard_text("اخلط ٥ مل من زيت النيم مع لتر ماء ثم رش النبات. أبعده عن النباتات الأخرى.", "ar")
+    assert hit and "مل" not in out.split(LABEL_AR)[0] and LABEL_AR in out
+    assert "أبعده عن النباتات الأخرى" in out
+
+
+def test_ratio_and_percent_forms():
+    assert is_dose("Dilute the fungicide 1:100 before spraying.")
+    assert is_dose("Use a 2% soap solution.")
+    assert is_dose("Add one 5 ml cap of fertiliser to each litre of water.")
+
+
+def test_plain_watering_numbers_are_not_doses():
+    assert not is_dose("Water with 250 ml every ten days in winter.")
+    assert not is_dose("Keep it 30 cm from the window and repot every 2 years.")
+
+
+def test_model_payload_passes_through_guard():
+    result = {"answer": "Spray neem oil at 10 ml per litre. Isolate the plant.", "possible_disease": "Aphids",
+              "cause": "Sap feeders.", "treatment": "Use 10 ml neem per litre.", "confidence": "high",
+              "follow_up": [], "model": "m"}
+    payload = _model_payload(result, "en", 5)
+    assert "10 ml" not in payload["answer"] and "10 ml" not in payload["treatment"]
+    assert payload["label_notice"] is True and "Isolate the plant." in payload["answer"]
+
+
+def test_written_rules_carry_no_dose():
+    for rule in RULES:
+        for key in ("treatment_en", "treatment_ar", "cause_en", "cause_ar"):
+            assert not is_dose(rule[key]), (rule.get("title_en"), key)
+
+
+def test_rules_payload_flag_off_when_clean():
+    assert _rules_payload("my pothos has yellow leaves", "en")["label_notice"] is False

@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 
 from app.config import settings
+from app.services.dose_guard import guard_payload
 from app.services.llm_service import ask_model
 from app.services.knowledge_service import apply_overrides
 from app.services.plant_knowledge import DISCLAIMER_AR, DISCLAIMER_EN, PLANTS, RULES
@@ -97,7 +98,7 @@ def _rules_payload(question: str, lang: str, reason: str | None = None, edited: 
     if note_ar:
         treat_ar = f"{treat_ar} {note_ar}"
 
-    return {
+    return guard_payload({
         "possible_disease": title_en,
         "possible_disease_ar": title_ar,
         "cause": cause_en,
@@ -114,7 +115,7 @@ def _rules_payload(question: str, lang: str, reason: str | None = None, edited: 
         "follow_up": follow_en if lang != "ar" else follow_ar,
         "language": lang,
         "plant": plants[0] if plants else None,
-    }
+    }, lang)
 
 
 def _model_payload(result: dict, lang: str, elapsed_ms: int) -> dict:
@@ -123,7 +124,7 @@ def _model_payload(result: dict, lang: str, elapsed_ms: int) -> dict:
     cause = result["cause"]
     treatment = result["treatment"]
     is_ar = lang == "ar"
-    return {
+    return guard_payload({
         "possible_disease": "" if is_ar else disease,
         "possible_disease_ar": disease if is_ar else "",
         "cause": "" if is_ar else cause,
@@ -141,7 +142,7 @@ def _model_payload(result: dict, lang: str, elapsed_ms: int) -> dict:
         "language": lang,
         "plant": None,
         "elapsed_ms": elapsed_ms,
-    }
+    }, lang)
 
 
 def _cache_get(key: tuple[str, str]) -> dict | None:

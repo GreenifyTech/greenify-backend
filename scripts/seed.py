@@ -35,6 +35,7 @@ def refuse_on_hosted_database(url: str) -> None:
 import app.models  # noqa: F401  (registers every table)
 from app.core.arabic import build_search_text
 from app.core.security import hash_password
+from app.services.plant_knowledge import resolve_plant_slug
 from app.database import Base, SessionLocal, engine
 
 refuse_on_hosted_database(str(engine.url))
@@ -110,11 +111,15 @@ def main(reset: bool = False):
             for name, name_ar, price, slug, desc, desc_ar in items:
                 if db.query(Product).filter_by(slug=slug).first():
                     continue
+                ptype = "PLANT" if cname == "Plants" else "SUPPLY"
                 db.add(Product(
                     category_id=cat.id, name=name, name_ar=name_ar, price=price, stock=25, slug=slug,
                     description=desc, description_ar=desc_ar, is_featured=price > 200,
                     seller_id=sellers[i % len(sellers)], search_text=build_search_text(name, name_ar, desc, desc_ar, cname, cname_ar),
-                    product_type="PLANT" if cname == "Plants" else "SUPPLY"))
+                    product_type=ptype,
+                    # Exact alias match, PLANT products only: a seed packet must
+                    # never inherit the care facts of the herb it grows into.
+                    plant_slug=resolve_plant_slug(name, name_ar) if ptype == "PLANT" else None))
                 i += 1
         db.commit()
         if "buyer" in users:

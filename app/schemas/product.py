@@ -108,6 +108,16 @@ class ProductUpdate(BaseModel):
         return self
 
 
+class CareFacts(BaseModel):
+    """Per-species facts only. Light and water are the two that exist."""
+
+    plant_slug: str
+    light_en: str
+    light_ar: str
+    water_en: str
+    water_ar: str
+
+
 class ProductResponse(BaseModel):
     id: int
     name: str
@@ -128,6 +138,8 @@ class ProductResponse(BaseModel):
     is_featured: bool
     is_active: bool
     product_type: str
+    plant_slug: Optional[str] = None
+    care: Optional[CareFacts] = None
     target_pest: Optional[str] = None
     usage_instructions: Optional[str] = None
     phi: Optional[str] = None

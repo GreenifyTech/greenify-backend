@@ -20,7 +20,7 @@ from __future__ import annotations
 # the bare name and the common definite form.
 PLANTS: dict[str, dict] = {
     "monstera": {
-        "en": ["monstera", "swiss cheese plant", "split leaf"],
+        "en": ["monstera", "monstera deliciosa", "swiss cheese plant", "split leaf"],
         "ar": ["مونستيرا", "المونستيرا", "مونستيرة"],
         "note_en": "Monstera drinks a lot in summer: water when the top 3-4 cm of soil is dry, roughly every 7-10 days, and much less in winter.",
         "note_ar": "المونستيرا تشرب كثيراً في الصيف: اسقِ عندما تجف أول ٣-٤ سم من التربة، أي كل ٧-١٠ أيام تقريباً، وأقل بكثير في الشتاء.",
@@ -36,7 +36,7 @@ PLANTS: dict[str, dict] = {
         "light_ar": "من الإضاءة المنخفضة إلى الساطعة غير المباشرة، والتبرقش يبهت في الظل العميق",
     },
     "snake_plant": {
-        "en": ["snake plant", "sansevieria", "mother in law"],
+        "en": ["snake plant", "sansevieria", "sansevieria trifasciata", "mother in law"],
         "ar": ["سانسيفيريا", "السانسيفيريا", "نبات الأفعى", "جلد النمر"],
         "note_en": "Snake plant rots from kindness: water every 2-3 weeks in summer and once every 4-6 weeks in winter, and never let water sit in the saucer.",
         "note_ar": "السانسيفيريا تتعفن من كثرة الري: اسقِ كل ٢-٣ أسابيع صيفاً ومرة كل ٤-٦ أسابيع شتاءً، ولا تترك ماءً في الطبق.",
@@ -68,7 +68,7 @@ PLANTS: dict[str, dict] = {
         "light_ar": "ضوء ساطع غير مباشر قرب نافذة",
     },
     "aloe": {
-        "en": ["aloe", "aloe vera"],
+        "en": ["aloe", "aloe vera", "aloe barbadensis"],
         "ar": ["ألوفيرا", "الصبار الطبي", "ألوة"],
         "note_en": "Aloe is a succulent: water every 2-3 weeks in summer, once a month or less in winter, and let the soil dry completely between waterings.",
         "note_ar": "الألوفيرا من العصاريات: اسقِ كل ٢-٣ أسابيع صيفاً ومرة شهرياً أو أقل شتاءً، واترك التربة تجف تماماً بين الريات.",
@@ -513,3 +513,56 @@ DISCLAIMER_EN = (
 DISCLAIMER_AR = (
     "إرشاد عام للعناية بالنباتات. في الإصابات الشديدة أو المجموعات الثمينة، استشر مهندساً زراعياً."
 )
+
+
+# --- product link ---------------------------------------------------------
+# The AI Doctor matches aliases as substrings, which is right for a chat
+# message and wrong for a shop. A product link must be exact: "Basil Seeds
+# (100)" contains "basil" and must not inherit basil the herb's care facts.
+import re as _re
+
+
+def _norm_name(value: str | None) -> str:
+    text = _re.sub(r"[^0-9a-z\u0600-\u06ff]+", " ", (value or "").lower())
+    return " ".join(text.split())
+
+
+_ALIAS_TO_SLUG: dict[str, str] = {}
+for _slug, _plant in PLANTS.items():
+    for _alias in list(_plant["en"]) + list(_plant["ar"]) + [_slug.replace("_", " ")]:
+        key = _norm_name(_alias)
+        if key:
+            _ALIAS_TO_SLUG.setdefault(key, _slug)
+
+
+def resolve_plant_slug(name: str | None, name_ar: str | None = None) -> str | None:
+    """Exact alias match against the whole product name, or None.
+
+    No substring matching, no fuzzy matching, no guessing: an unmatched
+    product simply has no plant link and shows no care facts.
+    """
+    for candidate in (name, name_ar):
+        key = _norm_name(candidate)
+        if key and key in _ALIAS_TO_SLUG:
+            return _ALIAS_TO_SLUG[key]
+    return None
+
+
+def care_facts(slug: str | None) -> dict | None:
+    """The two facts that are true per species: light and water.
+
+    Nothing else is returned. Pet safety is a general care rule, not a species
+    fact, and soil and final size do not exist in the knowledge base yet.
+    """
+    if not slug:
+        return None
+    plant = PLANTS.get(slug)
+    if not plant:
+        return None
+    return {
+        "plant_slug": slug,
+        "light_en": plant["light_en"],
+        "light_ar": plant["light_ar"],
+        "water_en": plant["note_en"],
+        "water_ar": plant["note_ar"],
+    }

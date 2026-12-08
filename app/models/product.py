@@ -37,6 +37,10 @@ class Product(Base):
         Boolean, nullable=False, server_default=text("true")
     )
     product_type = Column(String(50), nullable=False, server_default=text("'PLANT'"))
+    # Link to the plant knowledge base (app/services/plant_knowledge.py). Set
+    # deliberately for PLANT products only: a seed packet must never inherit the
+    # care facts of the herb it grows into.
+    plant_slug = Column(String(40), nullable=True, index=True)
     target_pest = Column(String(200), nullable=True)
     usage_instructions = Column(Text, nullable=True)
     phi = Column(String(100), nullable=True)

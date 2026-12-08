@@ -24,6 +24,7 @@ from app.services.product_service import (
     soft_delete_product,
     update_product,
 )
+from app.services.plant_knowledge import care_facts
 
 router = APIRouter(prefix="/api/products", tags=["Products"])
 
@@ -102,7 +103,10 @@ def get_product_viewers(product_id: int, request: Request):
 
 @router.get("/{product_id}", response_model=ProductResponse)
 def product_get(product_id: int, db: Session = Depends(get_db)):
-    return get_product(db=db, product_id=product_id, require_open_seller=True)
+    product = get_product(db=db, product_id=product_id, require_open_seller=True)
+    payload = ProductResponse.model_validate(product)
+    payload.care = care_facts(product.plant_slug)
+    return payload
 
 
 @router.post("", response_model=ProductResponse, status_code=201)

@@ -26,6 +26,7 @@ from app.services.product_service import (
     update_product,
 )
 from app.services.plant_knowledge import care_facts
+from app.models.analytics_logs import SearchLog
 
 router = APIRouter(prefix="/api/products", tags=["Products"])
 
@@ -47,7 +48,7 @@ def products_list(
     sort: str = Query("relevance", pattern="^(" + "|".join(SORTS) + ")$"),
     include_inactive: bool = Query(False),
 ):
-    return list_products(
+    response = list_products(
         db=db,
         search=search,
         category_id=category_id,
@@ -63,6 +64,17 @@ def products_list(
         sort=sort,
         include_inactive=include_inactive,
     )
+    # What people search for is a report the admin screen draws. Only a real
+    # shop search is recorded: not the admin's own filtered look at the
+    # catalogue, and not the facet calls that fire beside every search.
+    term = (search or "").strip()
+    if term and not include_inactive:
+        try:
+            db.add(SearchLog(query=term[:255], source="shop"))
+            db.commit()
+        except Exception:
+            db.rollback()
+    return response
 
 
 @router.get("/facets", response_model=ProductFacets)

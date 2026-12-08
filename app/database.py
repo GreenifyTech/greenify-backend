@@ -19,7 +19,11 @@ _kwargs: dict = {"pool_pre_ping": True}
 if DATABASE_URL.startswith("sqlite"):
     _kwargs["connect_args"] = {"check_same_thread": False}
 elif DATABASE_URL.startswith("postgresql"):
-    _kwargs.update(pool_size=1, max_overflow=0, connect_args={"sslmode": os.getenv("DB_SSLMODE", "require")})
+    # A single pooled connection meant one slow request (the doctor holds a
+    # session for the whole AI call) stalled every other request. Neon accepts
+    # far more than this; 5 + 5 overflow keeps a free 512 MB instance well
+    # inside its limits while leaving room for concurrent readers.
+    _kwargs.update(pool_size=5, max_overflow=5, pool_timeout=30, connect_args={"sslmode": os.getenv("DB_SSLMODE", "require")})
 else:
     _kwargs.update(pool_size=5, max_overflow=5)
 

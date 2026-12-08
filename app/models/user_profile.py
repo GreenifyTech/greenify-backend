@@ -16,6 +16,9 @@ class UserProfile(Base):
     address = Column(String(255), nullable=False)
 
     city = Column(String(100), nullable=True)
+    # The governorate the customer delivers to most often. Checkout prefills it and
+    # writes it back, so the shipping tier is known before the order is placed.
+    governorate = Column(String(100), nullable=True)
     postal_code = Column(String(20), nullable=True)
     profile_image = Column(String(255), nullable=True)
     date_of_birth = Column(Date, nullable=True)

@@ -9,6 +9,7 @@ class UserProfileCreate(BaseModel):
     phone: str = Field(default="", max_length=20)
     address: str = Field(default="", max_length=255)
     city: Optional[str] = Field(default=None, max_length=100)
+    governorate: Optional[str] = Field(default=None, max_length=100)
     postal_code: Optional[str] = Field(default=None, max_length=20)
     profile_image: Optional[str] = Field(default=None, max_length=255)
     date_of_birth: Optional[date] = None
@@ -23,6 +24,7 @@ class UserProfileUpdate(BaseModel):
     phone: Optional[str] = Field(default=None, max_length=20)
     address: Optional[str] = Field(default=None, max_length=255)
     city: Optional[str] = Field(default=None, max_length=100)
+    governorate: Optional[str] = Field(default=None, max_length=100)
     postal_code: Optional[str] = Field(default=None, max_length=20)
     profile_image: Optional[str] = Field(default=None, max_length=255)
     date_of_birth: Optional[date] = None
@@ -38,6 +40,7 @@ class UserProfileResponse(BaseModel):
     phone: str
     address: str
     city: Optional[str]
+    governorate: Optional[str]
     postal_code: Optional[str]
     profile_image: Optional[str]
     date_of_birth: Optional[date]

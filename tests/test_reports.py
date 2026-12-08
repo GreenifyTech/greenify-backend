@@ -123,6 +123,7 @@ def test_questions_are_grouped_by_the_matched_answer_not_the_words_typed(client)
             ("اوراق البوتس بتصفر", "Yellowing leaves (chlorosis)"),
             ("Why are my monstera leaves getting brown crispy edges", "Brown tips or scorched edges [timeout]"),
             ("root rot", "root rot"),
+            ("too much water maybe", "Overwatering"),
             ("اخبارك", ""),
         ]:
             db.add(DiagnosticLog(symptoms=wording, detected_disease=label))
@@ -133,7 +134,7 @@ def test_questions_are_grouped_by_the_matched_answer_not_the_words_typed(client)
     headers = login(client, ADMIN)
     body = client.get("/api/admin/dashboard/reports", headers=headers).json()["questions"]
     total = body["total"]
-    assert total == 8  # the one from the earlier test plus these seven
+    assert total == 9  # the one from the earlier test plus these eight
     groups = {row["condition"]: row for row in body["groups"]}
     # The marker is stripped, so four rows are one condition and not three.
     assert "Yellowing leaves (chlorosis)" in groups
@@ -141,8 +142,14 @@ def test_questions_are_grouped_by_the_matched_answer_not_the_words_typed(client)
     chlorosis = groups["Yellowing leaves (chlorosis)"]
     assert chlorosis["count"] == 5  # four here plus the one the earlier test logged
     assert chlorosis["example"] == "My pothos leaves are turning yellow and the soil stays wet"
+    # The Arabic title comes from the rule the doctor answered with, so an
+    # Arabic screen shows the condition in Arabic and not in English.
+    assert chlorosis["condition_ar"] == "اصفرار الأوراق"
     assert chlorosis["share"] == round(5 / total * 100, 1)
     # A model-written lower-case label is raised, and chatter lands in no_match.
     assert "Root rot" in groups
     assert groups["no_match"]["no_match"] is True
+    assert groups["Root rot"]["condition_ar"] == "عفن الجذور"
+    # A label the rules do not know is reported empty, not guessed at.
+    assert groups["Overwatering"]["condition_ar"] == ""
     assert groups["no_match"]["example"] == "اخبارك"

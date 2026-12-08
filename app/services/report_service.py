@@ -13,6 +13,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.analytics_logs import DiagnosticLog, SearchLog
+from app.services.knowledge_service import overrides
+from app.services.plant_knowledge import RULES
 from app.models.order import Order, OrderItem
 from app.models.product import Product
 
@@ -78,6 +80,35 @@ def _condition(value: str) -> str:
     return text[0].upper() + text[1:]
 
 
+def condition_names(db: Session) -> dict:
+    """English condition title -> the Arabic title the doctor uses for it.
+
+    The doctor answers from the rules in plant_knowledge, which carry both
+    languages, but the log only keeps the title that was current when the
+    question was asked. Joining the two here lets the report show a condition
+    in the reader's language instead of an English label on an Arabic screen.
+    An admin edit to a rule's title is applied on top, so a renamed rule still
+    joins, and a title the rules do not know comes back empty rather than
+    guessed.
+    """
+    names = {}
+    for rule in RULES:
+        title = (rule.get("title_en") or "").strip()
+        if title:
+            names[title.lower()] = (rule.get("title_ar") or "").strip()
+    for key, edit in overrides(db).items():
+        if not key.startswith("rule:"):
+            continue
+        try:
+            rule = RULES[int(key.split(":", 1)[1])]
+        except (ValueError, IndexError):
+            continue
+        title = (edit.get("title") or rule.get("title_en") or "").strip()
+        if title:
+            names[title.lower()] = (edit.get("title_ar") or rule.get("title_ar") or "").strip()
+    return names
+
+
 def question_groups(db: Session, window: str = "30d", limit: int = 6) -> dict:
     """What people asked about, grouped by what the doctor matched.
 
@@ -105,12 +136,14 @@ def question_groups(db: Session, window: str = "30d", limit: int = 6) -> dict:
         if wording:
             bucket["wordings"][wording] = bucket["wordings"].get(wording, 0) + 1
 
+    names = condition_names(db)
     groups = []
     for condition, bucket in sorted(buckets.items(), key=lambda item: -item[1]["count"]):
         example = max(bucket["wordings"].items(), key=lambda item: item[1])[0] if bucket["wordings"] else ""
         groups.append(
             {
                 "condition": condition,
+                "condition_ar": "" if condition == "no_match" else names.get(condition.lower(), ""),
                 "no_match": condition == "no_match",
                 "count": bucket["count"],
                 "share": round(bucket["count"] / total * 100, 1),

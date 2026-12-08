@@ -13,7 +13,7 @@ from app.models.product import Product
 from app.models.user import User
 from app.schemas.product import CategoryCreate, CategoryUpdate, ProductCreate, ProductUpdate
 
-SORTS = ("relevance", "newest", "price_asc", "price_desc", "rating")
+SORTS = ("featured", "relevance", "newest", "price_asc", "price_desc", "rating")
 
 
 def list_categories(db: Session) -> list[Category]:
@@ -155,6 +155,10 @@ def _apply_filters(
 
 def _order(query, sort: str):
     effective_price = func.coalesce(Product.discount_price, Product.price)
+    if sort == "featured":
+        # The shop's own arrangement: the products the shop puts in its window
+        # first, in the order the catalogue lists them. It claims no ranking.
+        return query.order_by(Product.is_featured.desc(), Product.id.asc())
     if sort == "price_asc":
         return query.order_by(effective_price.asc(), Product.id.asc())
     if sort == "price_desc":

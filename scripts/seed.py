@@ -47,6 +47,11 @@ from app.models.user import User
 # The shops in the catalogue. A nursery name, the city it trades from, and one
 # line that is true of the stock it actually holds below: no years of trading,
 # no awards, no claims the seed data cannot support.
+# The window: the three the shop leads with. Everything else follows in
+# catalogue order, so the first row is a decision rather than whatever the
+# database returns first.
+FEATURED = ("monstera", "snake-plant", "pothos")
+
 NURSERIES = [
     ("seller2", "Nile Nursery", "Cairo", "Houseplants, palms and everyday care."),
     ("seller1", "Green Valley Farm", "Giza", "Roses, cutting tools and gloves."),
@@ -155,7 +160,7 @@ def main(reset: bool = False):
                 ptype = "PLANT" if cname == "Plants" else "SUPPLY"
                 db.add(Product(
                     category_id=cat.id, name=name, name_ar=name_ar, price=price, stock=stock, slug=slug,
-                    description=desc, description_ar=desc_ar, is_featured=price >= 300,
+                    description=desc, description_ar=desc_ar, is_featured=slug in FEATURED,
                     seller_id=nursery_ids[nursery],
                     search_text=build_search_text(name, name_ar, desc, desc_ar, cname, cname_ar),
                     product_type=ptype,

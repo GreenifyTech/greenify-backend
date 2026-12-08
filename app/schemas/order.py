@@ -81,6 +81,8 @@ class OrderResponse(BaseModel):
     payment_status: str
     shipping_address: str
     shipping_governorate: Optional[str] = None
+    shipping_fee: Optional[Decimal] = None
+    shipping_status: str = "to_be_confirmed"
     contact_name: Optional[str] = None
     contact_phone: Optional[str] = None
     notes: Optional[str]
@@ -97,4 +99,6 @@ class OrderCreateResponse(BaseModel):
     payment_method: str
     payment_status: str
     payment_details: Optional[dict] = None
+    shipping_fee: Optional[Decimal] = None
+    shipping_status: str = "to_be_confirmed"
 

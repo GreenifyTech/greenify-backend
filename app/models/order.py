@@ -24,6 +24,11 @@ class Order(Base):
     # Kept apart from the free-text address so delivery can be grouped by
     # governorate later without parsing the blob.
     shipping_governorate = Column(String(100), nullable=True)
+    # None until the shop has published its shipping terms. "to_be_confirmed"
+    # means no fee was invented for this order; "quoted" means shipping_fee was
+    # worked out from the terms in force when it was placed.
+    shipping_fee = Column(Numeric(10, 2), nullable=True)
+    shipping_status = Column(String(20), nullable=False, server_default=text("'to_be_confirmed'"))
     contact_name = Column(String(100), nullable=True)
     contact_phone = Column(String(30), nullable=True)
     # Set by the checkout screen so a double-tap or a retried request cannot
@@ -47,10 +52,11 @@ class Order(Base):
     @property
     def amount_due(self):
         """What the buyer still owes: the order total minus cancelled lines."""
-        return sum(
+        items = sum(
             (item.subtotal for item in self.items if item.status != "cancelled"),
             start=0,
         )
+        return items + (self.shipping_fee or 0)
 
     __table_args__ = (
         Index("idx_orders_user", "user_id"),

@@ -14,6 +14,7 @@ from .event import AnalyticsEvent, EVENT_TYPES
 from .notification import Notification
 from .review import Review
 from .support import SupportReply, SupportTicket
+from .setting import ShopSetting
 
 __all__ = [
     "AIConsultation",
@@ -37,6 +38,7 @@ __all__ = [
     "Review",
     "SupportTicket",
     "SupportReply",
+    "ShopSetting",
 ]
 from app.models.activity import ActivityLog  # noqa: E402,F401
 from app.models.mail import MailCredential, MailSetup  # noqa: E402,F401

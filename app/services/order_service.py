@@ -12,6 +12,7 @@ from app.models.product import Product
 from app.models.user import User
 from app.models.notification import Notification
 from app.schemas.order import OrderCreate
+from app.services import shipping_service
 from app.services.cloudinary_service import upload_image
 from app.services.seller_service import TERMINAL_ITEM_STATUSES, lock_order, restock_line
 
@@ -96,9 +97,14 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
     payment_status = "pending"
     payment_details = {}
 
+    shipping_status, shipping_fee = shipping_service.quote(db, total, payload.shipping_governorate)
+    grand_total = total + (shipping_fee or Decimal("0.00"))
+
     order = Order(
         user_id=user.id,
-        total_amount=total.quantize(Decimal("0.01")),
+        total_amount=grand_total.quantize(Decimal("0.01")),
+        shipping_fee=shipping_fee,
+        shipping_status=shipping_status,
         payment_method=payload.payment_method,
         shipping_address=payload.shipping_address,
         shipping_governorate=payload.shipping_governorate,

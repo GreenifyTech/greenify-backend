@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import engine, Base
-from app.routers import mail_oauth, admin, admin_knowledge, dashboard, ai_doctor, auth, bouquet, cart, categories, diagnosis, events, orders, products, profile, analytics, notifications, users, seller, reviews, stats, support
+from app.routers import mail_oauth, admin, admin_knowledge, dashboard, ai_doctor, auth, bouquet, cart, categories, diagnosis, events, orders, products, profile, analytics, notifications, users, seller, reviews, stats, support, shipping
 import app.models 
 
 
@@ -67,6 +67,7 @@ app.include_router(seller.router)
 app.include_router(reviews.router)
 app.include_router(stats.router)
 app.include_router(support.router)
+app.include_router(shipping.router)
 
 
 @app.get("/api/health")

@@ -27,7 +27,9 @@ def orders_place(
         "total": order.total_amount,
         "payment_method": order.payment_method,
         "payment_status": order.payment_status,
-        "payment_details": getattr(order, "payment_details", None)
+        "payment_details": getattr(order, "payment_details", None),
+        "shipping_fee": order.shipping_fee,
+        "shipping_status": order.shipping_status,
     }
 
 from enum import Enum

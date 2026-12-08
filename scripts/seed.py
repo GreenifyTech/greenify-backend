@@ -160,6 +160,7 @@ def main(reset: bool = False):
                 ptype = "PLANT" if cname == "Plants" else "SUPPLY"
                 db.add(Product(
                     category_id=cat.id, name=name, name_ar=name_ar, price=price, stock=stock, slug=slug,
+                    image_url=f"/images/products/{slug}.webp" if ptype == "PLANT" else None,
                     description=desc, description_ar=desc_ar, is_featured=slug in FEATURED,
                     seller_id=nursery_ids[nursery],
                     search_text=build_search_text(name, name_ar, desc, desc_ar, cname, cname_ar),

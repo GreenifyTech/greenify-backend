@@ -10,6 +10,7 @@ from .user import User
 from .user_profile import UserProfile
 from .plant_knowledge import PlantKnowledge, DiseaseInfo
 from .analytics_logs import SearchLog, DiagnosticLog
+from .event import AnalyticsEvent, EVENT_TYPES
 from .notification import Notification
 from .review import Review
 from .support import SupportReply, SupportTicket
@@ -28,6 +29,8 @@ __all__ = [
     "UserProfile",
     "PlantKnowledge",
     "DiseaseInfo",
+    "AnalyticsEvent",
+    "EVENT_TYPES",
     "SearchLog",
     "DiagnosticLog",
     "Notification",

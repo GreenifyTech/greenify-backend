@@ -60,9 +60,17 @@ class Product(Base):
         Index("idx_products_name", "name"),
         Index("idx_products_category", "category_id"),
         Index("idx_products_price", "price"),
-        Index("idx_products_slug", "slug"),
         CheckConstraint("price >= 0", name="ck_products_price"),
         CheckConstraint("discount_price IS NULL OR discount_price >= 0", name="ck_products_discount"),
         CheckConstraint("stock >= 0", name="ck_products_stock"),
         CheckConstraint("rating_avg >= 0 AND rating_avg <= 5", name="ck_products_rating"),
+        CheckConstraint("rating_count >= 0", name="ck_products_rating_count"),
+        CheckConstraint(
+            "discount_price IS NULL OR discount_price <= price",
+            name="ck_products_discount_below_price",
+        ),
+        CheckConstraint(
+            "product_type IN ('PLANT','SUPPLY','MEDICINE')",
+            name="ck_products_type",
+        ),
     )

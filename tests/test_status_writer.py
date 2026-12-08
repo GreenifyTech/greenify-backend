@@ -229,3 +229,75 @@ def test_the_last_admin_cannot_be_demoted(world):
     assert raised.value.status_code == 400
 
     set_user_active(db, other_admin, admin.id, True)
+
+
+def test_repeated_product_lines_merge(world):
+    db = world["db"]
+    product = _product(db, world, "Oregano", stock=10)
+    order = place_order(
+        db,
+        world["buyer"],
+        OrderCreate(
+            items=[
+                OrderItemCreate(product_id=product.id, quantity=2),
+                OrderItemCreate(product_id=product.id, quantity=1),
+            ],
+            shipping_address="12 El Nasr St, Maadi",
+            contact_name="Mona",
+            contact_phone="+201000000000",
+            idempotency_key="merge-key-0001",
+        ),
+    )
+    lines = db.query(OrderItem).filter(OrderItem.order_id == order.id).all()
+    db.refresh(product)
+    assert len(lines) == 1, "the same plant twice is one line"
+    assert lines[0].quantity == 3
+    assert product.stock == 7
+    assert Decimal(str(order.total_amount)) == Decimal("120.00")
+
+
+def test_a_zero_discount_is_a_real_price(world):
+    db = world["db"]
+    product = _product(db, world, "Sample Sachet", stock=5, price="40.00")
+    product.discount_price = Decimal("0.00")
+    db.commit()
+    order = place_order(
+        db,
+        world["buyer"],
+        OrderCreate(
+            items=[OrderItemCreate(product_id=product.id, quantity=1)],
+            shipping_address="12 El Nasr St, Maadi",
+            contact_name="Mona",
+            contact_phone="+201000000000",
+            idempotency_key="free-key-0001",
+        ),
+    )
+    line = db.query(OrderItem).filter(OrderItem.order_id == order.id).first()
+    assert Decimal(str(line.unit_price)) == Decimal("0.00")
+    assert Decimal(str(order.total_amount)) == Decimal("0.00")
+
+
+def test_a_basket_of_fifty_one_lines_is_refused(world):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        OrderCreate(
+            items=[OrderItemCreate(product_id=1, quantity=1) for _ in range(51)],
+            shipping_address="12 El Nasr St, Maadi",
+        )
+
+
+def test_category_names_ignore_case_and_loops_are_refused(world):
+    from app.schemas.product import CategoryCreate, CategoryUpdate
+    from app.services.product_service import create_category, update_category
+
+    db = world["db"]
+    parent = create_category(db, CategoryCreate(name="Seedlings"))
+    with pytest.raises(HTTPException) as raised:
+        create_category(db, CategoryCreate(name="  seedlings "))
+    assert raised.value.status_code == 400
+
+    child = create_category(db, CategoryCreate(name="Seed Trays", parent_id=parent.id))
+    with pytest.raises(HTTPException) as raised:
+        update_category(db, parent.id, CategoryUpdate(parent_id=child.id))
+    assert raised.value.status_code == 400, "a parent cannot become its child's child"

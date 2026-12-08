@@ -15,7 +15,7 @@ class OrderItemCreate(BaseModel):
 
 
 class OrderCreate(BaseModel):
-    items: List[OrderItemCreate]
+    items: List[OrderItemCreate] = Field(min_length=1, max_length=50)
     payment_method: str = Field(default="cash_on_delivery", max_length=50)
     transaction_id: Optional[str] = Field(default=None, max_length=100)
     shipping_address: str = Field(min_length=5, max_length=500)

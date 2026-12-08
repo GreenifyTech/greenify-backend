@@ -20,13 +20,36 @@ def list_categories(db: Session) -> list[Category]:
     return db.query(Category).order_by(Category.name.asc()).all()
 
 
+def _category_name_taken(db: Session, name: str, exclude_id: Optional[int] = None) -> bool:
+    """Case and spacing should not let "Plants" and "plants " both exist."""
+    query = db.query(Category.id).filter(func.lower(Category.name) == name.strip().lower())
+    if exclude_id:
+        query = query.filter(Category.id != exclude_id)
+    return query.first() is not None
+
+
+def _category_would_loop(db: Session, category_id: int, parent_id: Optional[int]) -> bool:
+    """Walking up from the new parent must never arrive back at this category."""
+    seen = set()
+    current = parent_id
+    while current is not None and current not in seen:
+        if current == category_id:
+            return True
+        seen.add(current)
+        row = db.query(Category.parent_id).filter(Category.id == current).first()
+        current = row[0] if row else None
+    return False
+
+
 def create_category(db: Session, payload: CategoryCreate) -> Category:
-    existing = db.query(Category).filter(Category.name == payload.name).first()
-    if existing:
+    name = payload.name.strip()
+    if _category_name_taken(db, name):
         raise HTTPException(status_code=400, detail="Category already exists")
     if payload.parent_id is not None and not db.get(Category, payload.parent_id):
         raise HTTPException(status_code=400, detail="Invalid parent_id")
-    category = Category(**payload.model_dump())
+    data = payload.model_dump()
+    data["name"] = name
+    category = Category(**data)
     db.add(category)
     db.commit()
     db.refresh(category)
@@ -39,8 +62,12 @@ def update_category(db: Session, category_id: int, payload: CategoryUpdate) -> C
         raise HTTPException(status_code=404, detail="Category not found")
 
     data = payload.model_dump(exclude_unset=True)
-    if data.get("parent_id") == category_id:
-        raise HTTPException(status_code=400, detail="A category cannot be its own parent")
+    if "name" in data and data["name"] is not None:
+        data["name"] = data["name"].strip()
+        if _category_name_taken(db, data["name"], exclude_id=category_id):
+            raise HTTPException(status_code=400, detail="Category already exists")
+    if "parent_id" in data and _category_would_loop(db, category_id, data["parent_id"]):
+        raise HTTPException(status_code=400, detail="That parent would create a loop")
     for field, value in data.items():
         setattr(category, field, value)
 
@@ -54,9 +81,12 @@ def _category_ids_with_children(db: Session, category_id: int) -> list[int]:
     children: dict[Optional[int], list[int]] = {}
     for cid, pid in rows:
         children.setdefault(pid, []).append(cid)
-    found, stack = [], [category_id]
+    found, seen, stack = [], set(), [category_id]
     while stack:
         current = stack.pop()
+        if current in seen:
+            continue
+        seen.add(current)
         found.append(current)
         stack.extend(children.get(current, []))
     return found
@@ -327,16 +357,28 @@ def create_product(db: Session, payload: ProductCreate) -> Product:
     product = Product(**product_data)
     _refresh_search_text(db, product)
     db.add(product)
-    try:
-        db.commit()
-        db.refresh(product)
-        return product
-    except IntegrityError as e:
-        db.rollback()
-        raise HTTPException(
-            status_code=400,
-            detail=f"Database integrity error: {str(e.orig) if hasattr(e, 'orig') else str(e)}",
-        )
+    return _save_with_unique_slug(db, product, product_data["name"])
+
+
+def _save_with_unique_slug(db: Session, product: Product, name: str, attempts: int = 3):
+    """Slug is unique in the database, and the check before insert is only a guess.
+
+    Two sellers naming a plant at the same moment can pick the same slug; the
+    loser takes the next free suffix instead of failing the save.
+    """
+    for attempt in range(attempts):
+        try:
+            db.commit()
+            db.refresh(product)
+            return product
+        except IntegrityError as exc:
+            db.rollback()
+            detail = str(getattr(exc, "orig", exc))
+            if "slug" not in detail.lower() or attempt == attempts - 1:
+                raise HTTPException(status_code=400, detail=f"Database integrity error: {detail}")
+            product.slug = _get_unique_slug(db, name)
+            db.add(product)
+    raise HTTPException(status_code=400, detail="Could not save the product")
 
 
 def update_product(db: Session, product_id: int, payload: ProductUpdate) -> Product:
@@ -364,12 +406,27 @@ def update_product(db: Session, product_id: int, payload: ProductUpdate) -> Prod
         db.commit()
         db.refresh(product)
         return product
-    except IntegrityError as e:
+    except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(
-            status_code=400,
-            detail=f"Database integrity error: {str(e.orig) if hasattr(e, 'orig') else str(e)}",
-        )
+        detail = str(getattr(exc, "orig", exc))
+        if "slug" not in detail.lower() or "name" not in data:
+            raise HTTPException(status_code=400, detail=f"Database integrity error: {detail}")
+        # A racing rename took the slug; take the next free one and save again.
+        product = db.query(Product).filter(Product.id == product_id).first()
+        data["slug"] = _get_unique_slug(db, data["name"], exclude_id=product_id)
+        for field, value in data.items():
+            setattr(product, field, value)
+        _refresh_search_text(db, product)
+        try:
+            db.commit()
+            db.refresh(product)
+            return product
+        except IntegrityError as retry_exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=400,
+                detail=f"Database integrity error: {str(getattr(retry_exc, 'orig', retry_exc))}",
+            )
 
 
 def soft_delete_product(db: Session, product_id: int) -> None:

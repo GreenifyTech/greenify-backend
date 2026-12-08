@@ -19,7 +19,7 @@ class Order(Base):
         server_default=text("'pending'"),
     )
     payment_method = Column(String(50), nullable=False)
-    payment_status = Column(String(20), nullable=False, server_default=text("'unpaid'"))
+    payment_status = Column(String(20), nullable=False, server_default=text("'pending'"))
     payment_proof = Column(String(255), nullable=True)
     payment_verified = Column(Boolean, default=False, server_default=text("false"))
     transaction_id = Column(String(100), nullable=True)
@@ -57,6 +57,15 @@ class Order(Base):
         Index("idx_orders_status", "status"),
         Index("uq_orders_idempotency", "user_id", "idempotency_key", unique=True),
         CheckConstraint("total_amount >= 0", name="ck_orders_total"),
+        CheckConstraint(
+            "status IN ('pending','confirmed','processing','shipped','delivered','cancelled')",
+            name="ck_orders_status",
+        ),
+        # 'unpaid' and 'rejected' are still written by the older payment routes.
+        CheckConstraint(
+            "payment_status IN ('unpaid','pending','paid','failed','rejected')",
+            name="ck_orders_payment_status",
+        ),
     )
 
 
@@ -88,6 +97,14 @@ class OrderItem(Base):
         CheckConstraint("quantity >= 1", name="ck_order_items_quantity"),
         CheckConstraint("unit_price >= 0", name="ck_order_items_unit_price"),
         CheckConstraint("subtotal >= 0", name="ck_order_items_subtotal"),
+        CheckConstraint(
+            "status IN ('pending','confirmed','processing','shipped','delivered','cancelled')",
+            name="ck_order_items_status",
+        ),
+        # Both foreign keys are read on every order page and neither database
+        # indexes a foreign key on its own.
+        Index("idx_order_items_order", "order_id"),
+        Index("idx_order_items_product", "product_id"),
     )
 
     order = relationship("Order", back_populates="items")

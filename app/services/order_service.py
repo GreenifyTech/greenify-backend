@@ -36,25 +36,38 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
         if existing:
             return existing
 
+    # One line per product: a cart that lists the same plant twice is one hold,
+    # not two racing ones.
+    wanted: dict[int, int] = {}
+    for item_data in payload.items:
+        if item_data.product_id is None:
+            raise HTTPException(status_code=400, detail="Every item needs a product")
+        if item_data.quantity is None or item_data.quantity < 1:
+            raise HTTPException(status_code=400, detail="Quantity must be at least 1")
+        wanted[item_data.product_id] = wanted.get(item_data.product_id, 0) + item_data.quantity
+
+    products = {
+        product.id: product
+        for product in db.query(Product).filter(Product.id.in_(wanted.keys())).all()
+    }
+
     total = Decimal("0.00")
     order_items_to_create = []
 
-    for item_data in payload.items:
-        if item_data.quantity is None or item_data.quantity < 1:
-            raise HTTPException(status_code=400, detail="Quantity must be at least 1")
-        product = db.query(Product).filter(Product.id == item_data.product_id).first()
+    for product_id in sorted(wanted):
+        quantity = wanted[product_id]
+        product = products.get(product_id)
         if not product or not product.is_active:
-            raise HTTPException(status_code=400, detail=f"Product {item_data.product_id} is no longer available")
-        
-        if product.stock < item_data.quantity:
+            raise HTTPException(status_code=400, detail=f"Product {product_id} is no longer available")
+        if product.stock < quantity:
             raise HTTPException(status_code=400, detail=f"Insufficient stock for product {product.name}")
-        
+
         # A discount of exactly zero is a real price, so test for None, not falsiness.
         list_price = product.discount_price if product.discount_price is not None else product.price
         unit_price = Decimal(str(list_price)).quantize(Decimal("0.01"))
-        subtotal = (unit_price * item_data.quantity).quantize(Decimal("0.01"))
+        subtotal = (unit_price * quantity).quantize(Decimal("0.01"))
         total += subtotal
-        
+
         order_items_to_create.append({
             "product_id": product.id,
             "seller_id": product.seller_id,
@@ -62,7 +75,7 @@ def place_order(db: Session, user: User, payload: OrderCreate) -> Order:
             "item_name_ar": product.name_ar,
             "image_url": product.image_url,
             "unit_price": unit_price,
-            "quantity": item_data.quantity,
+            "quantity": quantity,
             "subtotal": subtotal,
         })
 

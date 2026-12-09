@@ -10,6 +10,11 @@ class UserRegister(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     phone: Optional[str] = Field(default=None, max_length=50)
     address: Optional[str] = Field(default=None, max_length=500)
+    # The signup form already asks which governorate the customer is in, and
+    # checkout reads it back to quote the shipping tier. Storing it here means
+    # the profile is not born with the field empty.
+    governorate: Optional[str] = Field(default=None, max_length=100)
+    city: Optional[str] = Field(default=None, max_length=100)
 
 
 class UserLogin(BaseModel):

@@ -64,7 +64,14 @@ def update_my_profile(
 ):
     profile = _get_or_create_profile(db=db, user=user)
 
+    # full_name, phone and address are NOT NULL in the table, and a client that
+    # sends null for one of them (an empty phone field, say) would otherwise
+    # fail the commit and return a 500. An empty value is the honest reading of
+    # "not given", so it is stored as an empty string.
+    REQUIRED_TEXT = {"full_name", "phone", "address"}
     for field, value in payload.model_dump(exclude_unset=True).items():
+        if field in REQUIRED_TEXT and value is None:
+            value = ""
         setattr(profile, field, value)
         # Sync full_name back to User model if it's updated
         if field == "full_name":

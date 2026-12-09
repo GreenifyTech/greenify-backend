@@ -45,6 +45,8 @@ def register_user(db: Session, payload: UserRegister) -> User:
             full_name=payload.full_name,
             phone=payload.phone or "",
             address=payload.address or "",
+            governorate=payload.governorate or None,
+            city=payload.city or None,
             is_profile_completed=False,
         )
         db.add(profile)

@@ -57,6 +57,9 @@ class Settings:
     # fails or times out, the rule engine answers and the response says so.
     openrouter_api_key: str = ""
     ai_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
+    # A free vision model for the photo path. Empty means the list inside
+    # vision_service decides, so the photo doctor needs no new environment value.
+    ai_vision_model: str = ""
     ai_timeout_seconds: float = 10.0
     ai_daily_cap: int = 40
     ai_cache_ttl_seconds: int = 3600
@@ -92,6 +95,7 @@ class Settings:
             openrouter_api_key=_get_env("OPENROUTER_API_KEY", "") or "",
             ai_model=_get_env("AI_MODEL", "nvidia/nemotron-3-ultra-550b-a55b:free")
             or "nvidia/nemotron-3-ultra-550b-a55b:free",
+            ai_vision_model=_get_env("AI_VISION_MODEL", "") or "",
             ai_timeout_seconds=float(_get_env("AI_TIMEOUT_SECONDS", "10") or "10"),
             ai_daily_cap=_get_int("AI_DAILY_CAP", 40),
             ai_cache_ttl_seconds=_get_int("AI_CACHE_TTL_SECONDS", 3600),

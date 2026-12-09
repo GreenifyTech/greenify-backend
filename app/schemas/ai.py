@@ -1,6 +1,17 @@
 from pydantic import BaseModel, Field
 
 
+class ProductSuggestion(BaseModel):
+    """One real product from our own catalogue, so the price and the stock are true."""
+    id: int
+    name: str
+    name_ar: str | None = None
+    price: float
+    stock: int
+    image_url: str | None = None
+    usage: str | None = None
+
+
 class DiagnoseRequest(BaseModel):
     symptoms: str = Field(min_length=3, max_length=500)
     lang: str = Field(default="en", pattern="^(en|ar)$")
@@ -30,3 +41,10 @@ class DiagnoseResponse(BaseModel):
     plant: str | None = None
     cached: bool = False
     elapsed_ms: int | None = None
+    # The shop's own answer to "what do I do about it": one real product.
+    product: ProductSuggestion | None = None
+
+
+class PhotoDiagnoseResponse(DiagnoseResponse):
+    photo_read: bool = False
+    product: ProductSuggestion | None = None

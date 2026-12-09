@@ -85,6 +85,23 @@ def _rules_payload(question: str, lang: str, reason: str | None = None, edited: 
         if not plants and rule["kind"] == "diagnosis":
             follow_en.append("Which plant is it, and is it indoors or on a balcony?")
             follow_ar.append("ما نوع النبات، وهل هو داخل البيت أم في الشرفة؟")
+        # A one-line complaint ("my plant has yellowing") cannot carry a firm
+        # verdict. Ask the few questions that actually separate the causes, and
+        # do not claim high confidence until one of them is answered.
+        if rule["kind"] == "diagnosis" and (len(text.split()) <= 6 or not plants):
+            follow_en.extend([
+                "Are the yellow or damaged leaves the old ones at the bottom, or the new ones at the top?",
+                "How often do you water it, and does the pot have a drainage hole?",
+                "How much light does it get, and how long has this been going on?",
+            ])
+            follow_ar.extend([
+                "الأوراق الصفراء أو المتضررة هي القديمة في الأسفل أم الجديدة في الأعلى؟",
+                "كم مرة تسقيها، وهل الأصيص به فتحة تصريف؟",
+                "كم الضوء الذي يصلها، ومنذ متى بدأت المشكلة؟",
+            ])
+            if confidence == "high":
+                confidence = "medium"
+        follow_en, follow_ar = follow_en[:3], follow_ar[:3]
     else:
         title_en, title_ar = DEFAULT_EN["title"], DEFAULT_EN["title_ar"]
         cause_en, cause_ar = DEFAULT_EN["cause"], DEFAULT_EN["cause_ar"]

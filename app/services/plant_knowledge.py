@@ -238,8 +238,8 @@ RULES: list[dict] = [
         ],
         "cause_en": "Usually overwatering and poor drainage, then nutrient deficiency (iron or nitrogen), then too little light. Old leaves yellowing one at a time is normal ageing.",
         "cause_ar": "السبب الأكثر شيوعاً الري الزائد وسوء التصريف، ثم نقص المغذيات (الحديد أو النيتروجين)، ثم قلة الضوء. اصفرار الأوراق القديمة واحدة تلو الأخرى طبيعي.",
-        "treatment_en": "Check the soil 3 cm down before the next watering and let it dry if it is wet. Make sure the pot drains. If the soil is already dry, feed with a balanced fertiliser at half strength and move the plant to brighter indirect light.",
-        "treatment_ar": "افحص التربة على عمق 3 سم قبل الري القادم واتركها تجف إن كانت رطبة، وتأكد أن الأصيص يصرف. إذا كانت التربة جافة، أضف سماداً متوازناً بنصف الجرعة وانقل النبات لضوء غير مباشر أقوى.",
+        "treatment_en": "Check the soil 3 cm down before the next watering and let it dry if it is wet. Make sure the pot drains. If the soil is already dry, feed with a balanced fertiliser following the label on the pack, and move the plant to brighter indirect light.",
+        "treatment_ar": "افحص التربة على عمق 3 سم قبل الري القادم واتركها تجف إن كانت رطبة، وتأكد أن الأصيص يصرف. إذا كانت التربة جافة، أضف سماداً متوازناً حسب المكتوب على العلبة، وانقل النبات لضوء غير مباشر أقوى.",
         "confidence": "high",
     },
     {
@@ -494,7 +494,7 @@ RULES: list[dict] = [
         "cause_en": "Potted plants exhaust their soil. Feeding is seasonal: growth happens in spring and summer, not in winter.",
         "cause_ar": "النبات في الأصيص يستهلك تربةه. التسميد موسمي: النمو في الربيع والصيف لا في الشتاء.",
         "treatment_en": "Feed every 2-4 weeks from March to September with a balanced liquid fertiliser at half the label dose, on already-moist soil. Stop in winter. Too much shows as brown leaf edges and white crust on the soil.",
-        "treatment_ar": "سمّد كل 2 إلى 4 أسابيع من مارس إلى سبتمبر بسماد سائل متوازن بنصف الجرعة المكتوبة، على تربة رطبة مسبقاً. أوقف في الشتاء. الزيادة تظهر كأطراف بنية وطبقة بيضاء على التربة.",
+        "treatment_ar": "سمّد كل 2 إلى 4 أسابيع من مارس إلى سبتمبر بسماد سائل متوازن حسب المكتوب على العلبة، على تربة رطبة مسبقاً. أوقف في الشتاء. الزيادة تظهر كأطراف بنية وطبقة بيضاء على التربة.",
         "confidence": "high",
     },
     {

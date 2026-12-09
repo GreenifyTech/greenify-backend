@@ -46,7 +46,12 @@ _QUANTITY = re.compile(
     rf"(\d+(?:[.,]\d+)?\s*(?:-|to|–)?\s*(?:\d+(?:[.,]\d+)?)?\s*{_UNIT}(?![a-z\u0600-\u06FF])"
     r"|\d+\s*[:/]\s*\d+"
     r"|\b\d+\s*(?:part|parts)\b|\b1\s+to\s+\d+\b"
-    r"|\bper\s+lit(?:er|re)\b|لكل\s+لتر|في\s+اللتر)",
+    r"|\bper\s+lit(?:er|re)\b|لكل\s+لتر|في\s+اللتر"
+    # A strength word is a dose even without a number: "half strength" tells
+    # someone how much to put in, which is the thing this guard exists to stop.
+    r"|\b(?:half|quarter|double|full)\s+(?:strength|dose|rate)\b"
+    r"|\b(?:at|to)\s+\w+\s+strength\b"
+    r"|نصف\s+الجرعة|ربع\s+الجرعة|ضعف\s+الجرعة|الجرعة\s+المكتوبة|بنصف\s+الجرعة)",
     re.IGNORECASE,
 )
 _SPLIT = re.compile(r"(?<=[.!?؟۔])\s+|\n+")

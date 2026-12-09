@@ -35,6 +35,8 @@ How to answer:
 
 Style: the answer is 60-120 words of plain prose. No headings, no markdown, no emoji, no lists with dashes. Western digits. Do not mention being a model or an AI.
 
+0. Greetings and small talk are normal, not a mistake. If the message opens with a greeting or is only a greeting, a thank you or a how-are-you, greet the person back warmly in one or two sentences, in the same language, ask how you can help with their plants, and leave possible_disease, cause and treatment null with an empty follow_up list. Do not hand them a list of questions for saying hello. If a greeting comes with a real plant question, greet back in a few words and then answer the question.
+
 Reply with JSON only, exactly these keys:
 {"answer": string, "possible_disease": string or null, "cause": string or null, "treatment": string or null, "confidence": "high" or "medium" or "low", "follow_up": [string]}
 answer is the full reply in the asked language. possible_disease is a short name for the problem, or null for a care question."""
@@ -73,7 +75,7 @@ def _clean(value) -> str:
     return _latin_digits(re.sub(r"\s+", " ", value).strip())
 
 
-def ask_model(question: str, lang: str = "en", timeout: float | None = None) -> dict | None:
+def ask_model(question: str, lang: str = "en", timeout: float | None = None, user_name: str | None = None) -> dict | None:
     """One question to the model. None on any failure, including a timeout."""
     key = settings.openrouter_api_key
     if not key:
@@ -81,13 +83,18 @@ def ask_model(question: str, lang: str = "en", timeout: float | None = None) -> 
 
     budget = timeout if timeout is not None else settings.ai_timeout_seconds
     language = "Arabic" if lang == "ar" else "English"
+    who = (
+        f" The gardener's name is {user_name}. Address them by name when it reads naturally, and never use it in a way that sounds like a form letter.\n"
+        if user_name
+        else ""
+    )
     body = {
         "model": settings.ai_model,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
-                "content": f"Answer in {language}.\n\nGardener's question: {question}",
+                "content": f"Answer in {language}.\n{who}\nGardener's question: {question}",
             },
         ],
         "temperature": 0,

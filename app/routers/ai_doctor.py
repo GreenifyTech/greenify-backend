@@ -28,7 +28,13 @@ def diagnose(
     # The doctor is for signed-in customers only: the free model quota is small,
     # and it belongs to people who have an account here. Anonymous callers are
     # refused here, on the server, whatever the interface shows.
-    result = answer_plant_question(payload.symptoms, payload.lang, payload.mode, overrides(db))
+    result = answer_plant_question(
+        payload.symptoms,
+        payload.lang,
+        payload.mode,
+        overrides(db),
+        user_name=getattr(user, "full_name", None),
+    )
 
     # The log keeps what the question was about, not who asked it.
     label = result.get("possible_disease") or result.get("possible_disease_ar") or ""

@@ -70,6 +70,117 @@ def match_rule(text: str) -> dict | None:
     return best
 
 
+# Greetings and light small talk are not questions. Answering them with the
+# report card (a title, a cause, a treatment and three questions) reads like a
+# form and makes the doctor feel strict. These are the openers people type.
+_SMALLTALK_MARKERS = (
+    "مساء الخير", "مساء النور", "مساء الفل", "مساء الخيرات",
+    "صباح الخير", "صباح النور", "صباح الفل", "صباح الخيرات",
+    "السلام عليكم", "سلام عليكم", "السلام عليكم ورحمة الله",
+    "اهلا", "أهلا", "أهلاً", "اهلاً", "مرحبا", "مرحباً", "هلا", "هاي", "هاى",
+    "ازيك", "إزيك", "ازايك", "إيه أخبارك", "ايه اخبارك", "اخبارك ايه", "عامل ايه", "عاملة ايه", "ازيك يا",
+    "تحياتي", "تحياتى", "شكرا", "شكراً", "متشكر", "متشكرة", "تسلم", "تسلمي",
+    "hello", "hi", "hey", "yo", "good morning", "good evening", "good afternoon",
+    "how are you", "thanks", "thank you", "thank u", "salam", "assalamu alaikum", "salaam",
+)
+
+# Any of these means there is a real question inside the message, so it is not
+# small talk even if it opens with a greeting.
+_NOT_SMALLTALK = (
+    "اصفر", "أصفر", "صفار", "بني", "بنى", "ذبول", "ذابل", "بقع", "بقعة", "حشرات", "حشرة",
+    "ورق", "أوراق", "اوراق", "ورقة", "سقي", "سقية", "اسقي", "أسقي", "ري", "سماد", "تربة", "طين",
+    "ضوء", "شمس", "نبات", "شتلة", "اصيص", "أصيص", "تعفن", "عفن", "براعم", "تسميد", "رش",
+    "yellow", "brown", "droop", "spot", "insect", "bug", "leaf", "leaves", "water", "watering",
+    "fertil", "soil", "light", "sun", "plant", "repot", "root", "mould", "mold", "mildew", "spray",
+)
+
+
+def _plain(text: str) -> str:
+    """Lowercase, no Arabic diacritics, no punctuation: what the person meant."""
+    text = re.sub(r"[\u064B-\u0652\u0670\u0640]", "", text or "")
+    text = re.sub(r"[^\w\s\u0600-\u06FF]", " ", text.lower())
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def is_smalltalk(text: str) -> bool:
+    """A greeting, a thank you or a how-are-you, with no question inside it."""
+    plain = _plain(text)
+    if not plain or len(plain.split()) > 8:
+        return False
+    if any(word in plain for word in _NOT_SMALLTALK):
+        return False
+    if match_rule(plain) is not None or find_plants(plain):
+        return False
+    return any(marker in plain for marker in _SMALLTALK_MARKERS)
+
+
+def _first_name(full_name: str | None) -> str | None:
+    """The name a person would be greeted by, or None when it is not known."""
+    if not full_name or not full_name.strip():
+        return None
+    return full_name.strip().split()[0]
+
+
+def _smalltalk_payload(text: str, lang: str, name: str | None) -> dict:
+    """Greet back like a person would, then open the door to the plant question."""
+    plain = _plain(text)
+    thanks = any(word in plain for word in ("شكرا", "شكراً", "متشكر", "تسلم", "thanks", "thank you", "thank u"))
+    if lang == "ar":
+        if "صباح" in plain:
+            greeting = "صباح النور"
+        elif "مساء" in plain:
+            greeting = "مساء النور"
+        elif "سلام" in plain:
+            greeting = "وعليكم السلام"
+        else:
+            greeting = "أهلاً وسهلاً"
+        who = f" يا {name}" if name else ""
+        if thanks:
+            answer = f"العفو{who}. لو عندك نبات تعبان أو سؤال عن العناية بيه، احكيلي وأنا معاك."
+        else:
+            answer = (
+                f"{greeting}{who}، أقدر أساعدك إزاي؟ لو في نبات عندك تعبان، أو عايز تعرف حاجة عن الري "
+                "أو الضوء أو التربة، احكيلي عنه."
+            )
+    else:
+        if "morning" in plain:
+            greeting = "Good morning"
+        elif "evening" in plain:
+            greeting = "Good evening"
+        elif "afternoon" in plain:
+            greeting = "Good afternoon"
+        elif "salam" in plain:
+            greeting = "And peace be upon you"
+        else:
+            greeting = "Hello"
+        who = f", {name}" if name else ""
+        if thanks:
+            answer = f"You are welcome{who}. If a plant is struggling or you have a question about its care, tell me about it."
+        else:
+            answer = (
+                f"{greeting}{who}. How can I help? If a plant is struggling, or you want to know about watering, "
+                "light or soil, tell me what you are seeing."
+            )
+    return guard_payload({
+        "possible_disease": "",
+        "possible_disease_ar": "",
+        "cause": "",
+        "cause_ar": "",
+        "treatment": "",
+        "treatment_ar": "",
+        "confidence": "high",
+        "disclaimer": "",
+        "disclaimer_ar": "",
+        "source": "greeting",
+        "reason": None,
+        "model": None,
+        "answer": answer,
+        "follow_up": [],
+        "language": lang,
+        "plant": None,
+    }, lang)
+
+
 def _rules_payload(question: str, lang: str, reason: str | None = None, edited: dict | None = None) -> dict:
     text = _normalise(question)
     rule = match_rule(text)
@@ -203,7 +314,13 @@ def reset_state() -> None:
 _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ai-doctor")
 
 
-def answer_plant_question(question: str, lang: str = "en", mode: str = "model", edited: dict | None = None) -> dict:
+def answer_plant_question(
+    question: str,
+    lang: str = "en",
+    mode: str = "model",
+    edited: dict | None = None,
+    user_name: str | None = None,
+) -> dict:
     """mode="fast" answers from the rules at once; "model" waits, up to a hard cap.
 
     The frontend asks "fast" first so something correct is on screen
@@ -213,6 +330,11 @@ def answer_plant_question(question: str, lang: str = "en", mode: str = "model", 
     answer, with reason="timeout", is what comes back.
     """
     lang = "ar" if lang == "ar" else "en"
+    name = _first_name(user_name)
+    # A greeting is not a question: greet back, use the person's name when we
+    # know it, and invite the plant question. No report card, no model call.
+    if is_smalltalk(question):
+        return _smalltalk_payload(question, lang, name)
     # The project's own rule base is the first source. The model is a second
     # option only when the rules find nothing in it: no rule and no known plant.
     text = _normalise(question)
@@ -232,7 +354,7 @@ def answer_plant_question(question: str, lang: str = "en", mode: str = "model", 
         return _rules_payload(question, lang, reason="daily_cap", edited=edited)
 
     started = time.monotonic()
-    future = _POOL.submit(ask_model, question, lang, settings.ai_timeout_seconds)
+    future = _POOL.submit(ask_model, question, lang, settings.ai_timeout_seconds, name)
     try:
         result = future.result(timeout=settings.ai_timeout_seconds)
     except FutureTimeout:

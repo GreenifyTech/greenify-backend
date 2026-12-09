@@ -40,8 +40,24 @@ def test_products_list(client):
     assert r.status_code == 200 and "items" in r.json()
 
 
+def doctor_headers(client):
+    body = {"full_name": "QA Doctor", "email": "qa.doctor@example.com", "password": "Passw0rd!x"}
+    client.post("/api/auth/register", json=body)
+    r = client.post("/api/auth/login", json={"email": body["email"], "password": body["password"]})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_diagnose_requires_auth(client):
+    assert client.post("/api/ai/diagnose", json={"symptoms": "yellow leaves and wilting"}).status_code == 401
+
+
 def test_diagnose(client):
-    r = client.post("/api/ai/diagnose", json={"symptoms": "yellow leaves and wilting"})
+    r = client.post(
+        "/api/ai/diagnose",
+        json={"symptoms": "yellow leaves and wilting"},
+        headers=doctor_headers(client),
+    )
     assert r.status_code == 200 and r.json()["possible_disease"]
 
 
@@ -50,7 +66,8 @@ def test_health_reports_db(client):
 
 
 def test_diagnose_rejects_oversized_input(client):
-    assert client.post("/api/ai/diagnose", json={"symptoms": "x" * 600}).status_code == 422
+    headers = doctor_headers(client)
+    assert client.post("/api/ai/diagnose", json={"symptoms": "x" * 600}, headers=headers).status_code == 422
 
 
 def test_missing_secret_raises_outside_debug(monkeypatch):

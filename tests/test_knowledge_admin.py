@@ -66,7 +66,11 @@ def test_an_edit_reaches_the_doctor(client):
     assert response.json()["fields"]["title_en"]["value"] == edited_title
 
     question = RULES[0]["keywords"][0]
-    answer = client.post("/api/ai/diagnose", json={"symptoms": question, "lang": "en", "mode": "fast"}).json()
+    answer = client.post(
+        "/api/ai/diagnose",
+        json={"symptoms": question, "lang": "en", "mode": "fast"},
+        headers=headers,
+    ).json()
     assert answer["possible_disease"] == edited_title
     assert answer["possible_disease"] != written
 
@@ -119,7 +123,11 @@ def test_a_reference_is_kept_verbatim_and_stays_internal(client):
     assert "ref_text" not in entry(client, headers)["fields"]
 
     question = RULES[0]["keywords"][0]
-    body = client.post("/api/ai/diagnose", json={"symptoms": question, "lang": "en", "mode": "fast"}).text
+    body = client.post(
+        "/api/ai/diagnose",
+        json={"symptoms": question, "lang": "en", "mode": "fast"},
+        headers=headers,
+    ).text
     assert "2 ml" not in body
     assert "p. 41" not in body
     assert "Greenhouse pest handbook" not in body

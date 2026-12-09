@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.models.activity import ActivityLog
 
 ACTIONS = ("create", "update", "delete", "status", "role", "activate", "deactivate")
-ENTITY_TYPES = ("product", "order", "user", "review", "bouquet", "ticket", "category", "knowledge", "mail")
+ENTITY_TYPES = ("product", "order", "user", "review", "bouquet", "ticket", "category", "knowledge", "mail", "seller_application")
 
 
 def record(

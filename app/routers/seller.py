@@ -4,12 +4,14 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_seller
+from app.core.deps import get_current_seller, get_current_user
 from app.database import get_db
 from app.models.user import User
 from app.schemas.product import ProductCreate, ProductResponse, ProductUpdate
 from app.schemas.seller import ItemStatusUpdate, SellerOrderLine, SellerOverview
+from app.schemas.seller_application import SellerApplicationIn, SellerApplicationOut
 from app.services.cloudinary_service import upload_image
+from app.services.seller_application_service import my_application, submit_application
 from app.services.seller_service import (
     create_seller_product,
     delete_seller_product,
@@ -140,3 +142,22 @@ def order_line_status(
 ):
     set_item_status(db, seller, item_id, payload.status)
     return line_for_item(db, item_id)
+
+
+@router.get("/application", response_model=Optional[SellerApplicationOut])
+def my_seller_application(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The shop this account asked for, if it asked. Null before any application."""
+    return my_application(db, user)
+
+
+@router.post("/application", response_model=SellerApplicationOut, status_code=201)
+def apply_to_sell(
+    payload: SellerApplicationIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Ask to sell. An application still waiting is corrected in place, not doubled."""
+    return submit_application(db, user, payload)

@@ -2,8 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
+from app.core.deps import get_current_user
 from app.core.ratelimit import rate_limit
 from app.database import get_db
+from app.models.user import User
 from app.schemas.user import (
     LoginRequest,
     PasswordResetConfirm,
@@ -69,3 +71,9 @@ def password_reset_confirm(payload: PasswordResetConfirm, db: Session = Depends(
     return confirm_password_reset(
         db=db, email=payload.email, code=payload.code, new_password=payload.new_password
     )
+
+
+@router.get("/me", response_model=UserResponse)
+def me(user: User = Depends(get_current_user)):
+    """The account behind the token: the role can change while a session lives."""
+    return user

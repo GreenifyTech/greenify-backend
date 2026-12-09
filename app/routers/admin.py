@@ -35,7 +35,9 @@ from app.services.support_service import (
 from app.database import get_db
 from app.models.user import User
 from app.schemas.order import OrderResponse
+from app.schemas.seller_application import SellerApplicationAdminOut, SellerRejectionIn
 from app.schemas.user import UserResponse
+from app.services import seller_application_service
 from app.services.product_service import set_product_active
 from app.services.review_service import admin_delete_review
 from app.services.auth_service import list_all_users, set_user_active, set_user_role
@@ -336,3 +338,58 @@ def activity_log(
     """What changed, who changed it, newest first."""
     rows = list_activity(db, entity_type=entity_type, action=action, q=q, limit=limit)
     return [activity_row(row) for row in rows]
+
+
+@router.get("/seller-applications", response_model=list[SellerApplicationAdminOut])
+def seller_applications(
+    status_filter: Optional[str] = Query(None, alias="status"),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+):
+    """Every shop that asked to sell here, newest first, with who asked."""
+    return seller_application_service.list_applications(db, status_filter)
+
+
+@router.post("/seller-applications/{application_id}/approve", response_model=SellerApplicationAdminOut)
+def approve_seller_application(
+    application_id: int,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """Approving turns the applicant's account into a seller account."""
+    application = seller_application_service.approve(db, admin, application_id)
+    record(
+        db,
+        admin,
+        "role",
+        "seller_application",
+        application.id,
+        subject=application.shop_name,
+        detail="seller",
+        summary=f"{application.shop_name} approved as a seller",
+    )
+    rows = seller_application_service.list_applications(db, "approved")
+    return next(row for row in rows if row.id == application.id)
+
+
+@router.post("/seller-applications/{application_id}/reject", response_model=SellerApplicationAdminOut)
+def reject_seller_application(
+    application_id: int,
+    payload: SellerRejectionIn,
+    db: Session = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+):
+    """A rejection carries a reason the applicant can read and act on."""
+    application = seller_application_service.reject(db, admin, application_id, payload.reason)
+    record(
+        db,
+        admin,
+        "status",
+        "seller_application",
+        application.id,
+        subject=application.shop_name,
+        detail="rejected",
+        summary=f"{application.shop_name} turned down: {application.reason}",
+    )
+    rows = seller_application_service.list_applications(db, "rejected")
+    return next(row for row in rows if row.id == application.id)

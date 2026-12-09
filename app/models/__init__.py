@@ -15,6 +15,7 @@ from .notification import Notification
 from .review import Review
 from .support import SupportReply, SupportTicket
 from .setting import ShopSetting
+from .seller_application import SellerApplication
 
 __all__ = [
     "AIConsultation",
@@ -39,6 +40,7 @@ __all__ = [
     "SupportTicket",
     "SupportReply",
     "ShopSetting",
+    "SellerApplication",
 ]
 from app.models.activity import ActivityLog  # noqa: E402,F401
 from app.models.mail import MailCredential, MailSetup  # noqa: E402,F401

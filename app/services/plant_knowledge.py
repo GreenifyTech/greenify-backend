@@ -234,7 +234,9 @@ RULES: list[dict] = [
         "title_ar": "اصفرار الأوراق",
         "keywords": [
             "yellow", "yellowing", "yellow leaves", "pale leaves",
-            "صفراء", "اصفرار", "أصفر", "شاحب",
+            # "صفر" is the stem: it catches صفراء and the everyday صفرا / بيصفر
+            # a customer actually types, which the full words above miss.
+            "صفر", "اصفرار", "أصفر", "شاحب",
         ],
         "cause_en": "Usually overwatering and poor drainage, then nutrient deficiency (iron or nitrogen), then too little light. Old leaves yellowing one at a time is normal ageing.",
         "cause_ar": "السبب الأكثر شيوعاً الري الزائد وسوء التصريف، ثم نقص المغذيات (الحديد أو النيتروجين)، ثم قلة الضوء. اصفرار الأوراق القديمة واحدة تلو الأخرى طبيعي.",

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import urllib.error
 import urllib.request
 
@@ -32,6 +33,11 @@ The gardener has sent a photo of the plant with the message.
 """
 
 VISION_TIMEOUT_FLOOR = 25.0
+
+# Every failure used to vanish: the caller saw None and said "the photo could not
+# be read", which is honest but leaves nobody able to fix it. Each attempt now
+# leaves one line with the upstream status and a short body snippet.
+log = logging.getLogger("greenify.vision")
 
 
 def _models() -> list[str]:
@@ -89,18 +95,29 @@ def ask_vision(
         try:
             with urllib.request.urlopen(request, timeout=budget) as response:
                 payload = json.loads(response.read().decode("utf-8"))
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError, ValueError):
+        except urllib.error.HTTPError as exc:
+            try:
+                detail = exc.read().decode("utf-8", "replace")[:300]
+            except Exception:  # noqa: BLE001 - a body we cannot read is still a failure
+                detail = ""
+            log.warning("vision %s http %s: %s", model, exc.code, detail)
+            continue
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            log.warning("vision %s failed: %r", model, exc)
             continue
 
         choices = payload.get("choices") or []
         if not choices:
+            log.warning("vision %s no choices: %s", model, json.dumps(payload)[:300])
             continue
         message = choices[0].get("message") or {}
         parsed = _extract_json(message.get("content") or "")
         if not parsed:
+            log.warning("vision %s unparsable: %s", model, str(message.get("content"))[:300])
             continue
         parsed["answer"] = _clean(parsed.get("answer"))
         if not parsed.get("answer"):
+            log.warning("vision %s empty answer: %s", model, json.dumps(parsed)[:300])
             continue
         return parsed, model
     return None, None

@@ -55,7 +55,7 @@ def test_rules_first_model_only_without_match(monkeypatch):
     monkeypatch.setattr(ai_service, "ask_model", lambda q, l, t: called.append(q) or None)
     r = ai_service.answer_plant_question("my plant has yellow leaves", "en", "model")
     assert r["source"] == "rules" and not called
-    r = ai_service.answer_plant_question("zzqx unrelated words", "en", "fast")
+    r = ai_service.answer_plant_question("my car makes a strange noise", "en", "fast")
     assert r["source"] == "rules" and r["reason"] == "no_rule_match" and not called
-    ai_service.answer_plant_question("zzqx unrelated words", "en", "model")
+    ai_service.answer_plant_question("my car makes a strange noise", "en", "model")
     assert called

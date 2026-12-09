@@ -21,7 +21,8 @@ from app.services.cloudinary_service import upload_image
 router = APIRouter(prefix="/api/bouquets", tags=["Bouquet Builder"])
 
 
-@router.post("/", response_model=BouquetResponse, status_code=201)
+@router.post("", response_model=BouquetResponse, status_code=201)
+@router.post("/", response_model=BouquetResponse, status_code=201, include_in_schema=False)
 def bouquets_create(
     payload: BouquetCreate,
     db: Session = Depends(get_db),

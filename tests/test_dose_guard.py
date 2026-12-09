@@ -52,10 +52,28 @@ def test_rules_first_model_only_without_match(monkeypatch):
     called = []
     import dataclasses
     monkeypatch.setattr(ai_service, "settings", dataclasses.replace(ai_service.settings, openrouter_api_key="k"))
-    monkeypatch.setattr(ai_service, "ask_model", lambda q, l, t: called.append(q) or None)
+    monkeypatch.setattr(ai_service, "ask_model", lambda q, l, t, *rest, **kw: called.append(q) or None)
     r = ai_service.answer_plant_question("my plant has yellow leaves", "en", "model")
     assert r["source"] == "rules" and not called
     r = ai_service.answer_plant_question("my car makes a strange noise", "en", "fast")
     assert r["source"] == "rules" and r["reason"] == "no_rule_match" and not called
     ai_service.answer_plant_question("my car makes a strange noise", "en", "model")
     assert called
+
+
+def test_a_greeting_greets_back_instead_of_asking_questions(monkeypatch):
+    """Saying hello is not a question: greet back with the name, no report card."""
+    from app.services import ai_service
+    ai_service.reset_state()
+    called = []
+    monkeypatch.setattr(ai_service, "ask_model", lambda *a, **k: called.append(a) or None)
+    arabic = ai_service.answer_plant_question("مساء الخير", "ar", "fast", user_name="Khalid Samy")
+    assert arabic["source"] == "greeting"
+    assert "Khalid" in arabic["answer"] and "مساء النور" in arabic["answer"]
+    assert arabic["follow_up"] == [] and not arabic["possible_disease"]
+    english = ai_service.answer_plant_question("hello", "en", "model", user_name="Khalid Samy")
+    assert english["source"] == "greeting" and "Khalid" in english["answer"]
+    # A greeting never spends a model call, and a real question is still a question.
+    assert not called
+    assert ai_service.answer_plant_question("my pothos has yellow leaves", "en", "fast")["source"] == "rules"
+    assert not ai_service.is_smalltalk("good morning, my basil is yellowing")

@@ -6,9 +6,17 @@ from typing import List, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
+class BouquetLine(BaseModel):
+    """One species and how many stems of it, priced at that species' own price."""
+
+    flower_type: str = Field(min_length=2, max_length=100)
+    quantity: int = Field(ge=1, le=100)
+
+
 class BouquetCreate(BaseModel):
     name: str = Field(default="My Custom Bouquet", max_length=200)
-    flower_types: List[str] = Field(max_length=20)
+    flower_types: List[str] = Field(default_factory=list, max_length=20)
+    items: List[BouquetLine] = Field(default_factory=list, max_length=20)
     colors: List[str] = Field(max_length=20)
     total_quantity: int = 1
     notes: Optional[str] = Field(default=None, max_length=1000)
@@ -38,13 +46,23 @@ class BouquetCreate(BaseModel):
 
 
 class BouquetQuoteRequest(BaseModel):
-    flower_types: List[str] = Field(max_length=20)
+    items: List[BouquetLine] = Field(default_factory=list, max_length=20)
+    # The older shape, still accepted: a set of species and one stem count.
+    flower_types: List[str] = Field(default_factory=list, max_length=20)
     total_quantity: int = 1
+
+
+class BouquetQuoteLine(BaseModel):
+    flower_type: str
+    quantity: int
+    unit_price: Decimal
+    line_total: Decimal
 
 
 class BouquetQuote(BaseModel):
     total: Decimal
     per_stem: Decimal
+    lines: List[BouquetQuoteLine] = Field(default_factory=list)
 
 
 class BouquetResponse(BaseModel):

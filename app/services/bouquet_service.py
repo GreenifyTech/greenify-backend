@@ -7,44 +7,94 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.bouquet import Bouquet
+from app.models.bouquet_item import BouquetItem
 from app.models.notification import Notification
 from app.models.order import Order, OrderItem
 from app.models.user import User
 from app.schemas.bouquet import BouquetCreate
 
 
-FLOWER_PRICES: dict[str, float] = {
-    "Rose": 15.0,
-    "Lily": 12.0,
-    "Tulip": 10.0,
-    "Sunflower": 8.0,
-    "Carnation": 7.0,
-    "Orchid": 20.0,
-}
+# One catalogue, and the only place a stem price is written down. The builder
+# reads it from here, the quote prices from here and the order is created from
+# here, so the number on the screen and the number charged cannot drift apart.
+FLOWER_CATALOGUE: list[dict] = [
+    {"id": "rose", "name_en": "Rose", "name_ar": "ورد", "price": Decimal("5.00")},
+    {"id": "lily", "name_en": "Lily", "name_ar": "زنبق", "price": Decimal("7.00")},
+    {"id": "tulip", "name_en": "Tulip", "name_ar": "توليب", "price": Decimal("4.00")},
+    {"id": "sunflower", "name_en": "Sunflower", "name_ar": "عبّاد الشمس", "price": Decimal("6.00")},
+    {"id": "orchid", "name_en": "Orchid", "name_ar": "أوركيد", "price": Decimal("12.00")},
+    {"id": "daisy", "name_en": "Daisy", "name_ar": "أقحوان", "price": Decimal("3.00")},
+]
+
+FLOWER_PRICES: dict[str, Decimal] = {row["id"]: row["price"] for row in FLOWER_CATALOGUE}
 
 
-def calculate_price(flower_types: list[str], quantity: int) -> Decimal:
-    if not flower_types or quantity <= 0:
-        return Decimal("0.00")
-    base = sum(FLOWER_PRICES.get(f, 10.0) for f in flower_types)
-    price = (base / len(flower_types)) * quantity
-    return Decimal(str(round(price, 2))).quantize(Decimal("0.01"))
+def stem_price(species: str) -> Decimal | None:
+    """The price of one stem of this species, or None when we do not sell it."""
+    key = (species or "").strip().lower()
+    if key in FLOWER_PRICES:
+        return FLOWER_PRICES[key]
+    for row in FLOWER_CATALOGUE:
+        if key in (row["name_en"].lower(), row["name_ar"]):
+            return row["price"]
+    return None
+
+
+def lines_from_legacy(flower_types: list[str], quantity: int) -> list[tuple[str, int]]:
+    """The old shape: a set of species and one stem count between them.
+
+    The stems are shared out as evenly as they go, and the first species carries
+    the remainder, so a mixed bouquet is priced from the species actually chosen
+    instead of one flat number for every flower.
+    """
+    species = [f for f in flower_types if (f or "").strip()]
+    if not species or quantity <= 0:
+        return []
+    share, extra = divmod(quantity, len(species))
+    lines = []
+    for index, name in enumerate(species):
+        count = share + (1 if index < extra else 0)
+        if count:
+            lines.append((name, count))
+    return lines
+
+
+def calculate_price(lines: list[tuple[str, int]]) -> Decimal:
+    """The price of the stems asked for, species by species."""
+    total = Decimal("0.00")
+    for species, quantity in lines:
+        price = stem_price(species)
+        if price is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"We do not sell {species} by the stem. Pick a flower from the builder.",
+            )
+        if quantity <= 0:
+            raise HTTPException(status_code=400, detail="A flower count must be at least one stem.")
+        total += price * quantity
+    return total.quantize(Decimal("0.01"))
 
 
 
 
 def create_bouquet(db: Session, user: User, payload: BouquetCreate) -> Bouquet:
-    if payload.total_quantity <= 0:
-        raise HTTPException(status_code=400, detail="total_quantity must be positive")
-    price = calculate_price(payload.flower_types, payload.total_quantity)
+    lines = (
+        [(line.flower_type, line.quantity) for line in payload.items]
+        if payload.items
+        else lines_from_legacy(payload.flower_types, payload.total_quantity)
+    )
+    if not lines:
+        raise HTTPException(status_code=400, detail="Pick at least one flower and one stem")
+    price = calculate_price(lines)
+    total_stems = sum(quantity for _, quantity in lines)
     
     # 1. Create the Bouquet
     bouquet = Bouquet(
         user_id=user.id,
         name=payload.name,
-        flower_types=json.dumps(payload.flower_types),
+        flower_types=json.dumps([species for species, _ in lines]),
         colors=json.dumps(payload.colors),
-        total_quantity=payload.total_quantity,
+        total_quantity=total_stems,
         estimated_price=price,
         notes=payload.notes,
         reference_image_url=payload.reference_image_url,
@@ -52,6 +102,18 @@ def create_bouquet(db: Session, user: User, payload: BouquetCreate) -> Bouquet:
     )
     db.add(bouquet)
     db.flush() # Get the bouquet ID
+
+    # One row per species, at the price each stem was sold for.
+    for species, quantity in lines:
+        db.add(
+            BouquetItem(
+                bouquet_id=bouquet.id,
+                flower_type=species,
+                color=", ".join(payload.colors) or "as described",
+                quantity=quantity,
+                unit_price=stem_price(species),
+            )
+        )
 
     # 2. Create the Order
     order = Order(

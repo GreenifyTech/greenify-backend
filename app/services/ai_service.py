@@ -37,6 +37,10 @@ DEFAULT_EN = {
 }
 
 
+GENERAL_EN = "This is a general answer, not from Greenify's own sources."
+GENERAL_AR = "هذه إجابة عامة، وليست من مصادر جرينيفاي الخاصة."
+
+
 def _normalise(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").strip().lower())
 
@@ -209,8 +213,13 @@ def answer_plant_question(question: str, lang: str = "en", mode: str = "model", 
     answer, with reason="timeout", is what comes back.
     """
     lang = "ar" if lang == "ar" else "en"
-    if mode == "fast":
+    # The project's own rule base is the first source. The model is a second
+    # option only when the rules find nothing in it: no rule and no known plant.
+    text = _normalise(question)
+    if match_rule(text) is not None or find_plants(text):
         return _rules_payload(question, lang, reason=None, edited=edited)
+    if mode == "fast":
+        return _rules_payload(question, lang, reason="no_rule_match", edited=edited)
 
     key = (_normalise(question), lang)
     cached = _cache_get(key)
@@ -241,6 +250,8 @@ def answer_plant_question(question: str, lang: str = "en", mode: str = "model", 
         return payload
 
     payload = _model_payload(result, lang, elapsed_ms)
+    payload["disclaimer"] = GENERAL_EN + " " + payload["disclaimer"]
+    payload["disclaimer_ar"] = GENERAL_AR + " " + payload["disclaimer_ar"]
     _cache_put(key, payload)
     return payload
 

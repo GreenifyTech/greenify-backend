@@ -44,3 +44,18 @@ def test_written_rules_carry_no_dose():
 
 def test_rules_payload_flag_off_when_clean():
     assert _rules_payload("my pothos has yellow leaves", "en")["label_notice"] is False
+
+
+def test_rules_first_model_only_without_match(monkeypatch):
+    from app.services import ai_service
+    ai_service.reset_state()
+    called = []
+    import dataclasses
+    monkeypatch.setattr(ai_service, "settings", dataclasses.replace(ai_service.settings, openrouter_api_key="k"))
+    monkeypatch.setattr(ai_service, "ask_model", lambda q, l, t: called.append(q) or None)
+    r = ai_service.answer_plant_question("my plant has yellow leaves", "en", "model")
+    assert r["source"] == "rules" and not called
+    r = ai_service.answer_plant_question("zzqx unrelated words", "en", "fast")
+    assert r["source"] == "rules" and r["reason"] == "no_rule_match" and not called
+    ai_service.answer_plant_question("zzqx unrelated words", "en", "model")
+    assert called

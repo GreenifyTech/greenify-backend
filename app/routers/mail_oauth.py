@@ -5,18 +5,22 @@ code comes back here, the exchange happens server-side, and the refresh token
 lands in a database row that nothing returns over HTTP. Unless MAIL_SETUP_ENABLED
 is on and a live single-use state row exists, the route answers 404.
 """
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.mail import MailCredential, MailSetup
 from app.services import activity_service, mail_service
 
 router = APIRouter(prefix="/api/auth", tags=["Mail setup"])
+
+logger = logging.getLogger("greenify.mail_oauth")
 
 SETUP_STATE_MINUTES = 15
 
@@ -48,11 +52,34 @@ def create_setup(db: Session) -> str:
 
 @router.get("/google/callback")
 def google_callback(
+    request: Request,
     code: str = "",
     state: str = "",
     error: str = "",
     db: Session = Depends(get_db),
 ):
+    """Anything that goes wrong here ends on the sign-in screen with a reason.
+
+    A handshake that arrives with the wrong parameters, or that fails halfway,
+    used to raise and answer 500 to a browser that was following a link. The
+    customer gets a page back instead, and the shop's own sign-in screen says
+    the connection did not complete.
+    """
+    try:
+        return _google_callback(request, code=code, state=state, error=error, db=db)
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("google callback failed")
+        return _back_to_sign_in(request, "google_error")
+
+
+def _back_to_sign_in(request: Request, reason: str) -> RedirectResponse:
+    base = (settings.frontend_url or "").rstrip("/") or str(request.base_url).rstrip("/")
+    return RedirectResponse(f"{base}/login?error={reason}", status_code=303)
+
+
+def _google_callback(request: Request, code: str = "", state: str = "", error: str = "", db: Session = None):
     if not mail_service.setup_enabled():
         raise HTTPException(status_code=404, detail="Not Found")
 

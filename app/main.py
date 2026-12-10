@@ -17,11 +17,16 @@ try:
 except Exception:
     logger.exception("Database unavailable at startup: tables not created")
 
+# The schema and the interactive docs describe every route, including the
+# admin ones, to anyone who asks. They stay on in development, where they are
+# the point, and are absent in production unless DEBUG is on.
+_docs_url = "/api/docs" if settings.debug else None
 app = FastAPI(
     title=settings.app_name,
     version="1.0.0",
-    docs_url="/api/docs",
-    redoc_url="/api/redoc",
+    docs_url=_docs_url,
+    redoc_url="/api/redoc" if settings.debug else None,
+    openapi_url="/openapi.json" if settings.debug else None,
     redirect_slashes=False,
 )
 
@@ -41,6 +46,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# Headers that every response carries, set once here rather than per route. The
+# API answers JSON, so the policy is the strict one: no framing, no sniffing, no
+# camera, microphone, location or payment prompt from this origin.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Frame-Options": "DENY",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+}
+
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    return response
 
 
 # Product photos have two homes: Cloudinary is the primary, and a committed

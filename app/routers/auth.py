@@ -3,7 +3,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
-from app.core.ratelimit import rate_limit
+from app.core.ratelimit import login_failed, login_guard, login_succeeded, rate_limit
 from app.database import get_db
 from app.models.user import User
 from app.schemas.user import (
@@ -35,18 +35,32 @@ def register(payload: UserRegister, db: Session = Depends(get_db)):
     return register_user(db=db, payload=payload)
 
 
-@router.post("/token", response_model=TokenResponse, dependencies=[Depends(rate_limit(10, 60, "login"))])
+# Both spellings of the same route go through one guard, so a client cannot
+# pick the cheaper door. A wrong password costs an attempt and five in a row
+# cost a minute; the 401 that comes back is the same one it always was.
+def _sign_in(request: Request, db: Session, email: str, password: str):
+    login_guard(request, email)
+    try:
+        tokens = login_user_with_credentials(db=db, email=email, password=password)
+    except HTTPException:
+        login_failed(request, email)
+        raise
+    login_succeeded(request, email)
+    return tokens
+
+
+@router.post("/token", response_model=TokenResponse)
 def login_for_access_token(
-    form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
+    request: Request,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
 ):
-    return login_user_with_credentials(
-        db=db, email=form_data.username, password=form_data.password
-    )
+    return _sign_in(request, db, form_data.username, form_data.password)
 
 
-@router.post("/login", response_model=TokenResponse, dependencies=[Depends(rate_limit(10, 60, "login"))])
-def login(data: LoginRequest, db: Session = Depends(get_db)):
-    return login_user_with_credentials(db=db, email=data.email, password=data.password)
+@router.post("/login", response_model=TokenResponse)
+def login(request: Request, data: LoginRequest, db: Session = Depends(get_db)):
+    return _sign_in(request, db, data.email, data.password)
 
 
 @router.post("/password-reset/request", dependencies=[Depends(rate_limit(5, 60, "reset"))])

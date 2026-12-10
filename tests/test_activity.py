@@ -1,5 +1,6 @@
 """The admin activity log records what changed, who did it, and can be read back."""
 import os
+from datetime import date, timedelta
 
 os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ["DATABASE_URL"] = "sqlite:///./test_greenify.db"
@@ -151,3 +152,23 @@ def test_a_customer_cannot_read_the_log(client):
     headers = login(client, CUSTOMER)
     response = client.get("/api/admin/activity", headers=headers)
     assert response.status_code in (401, 403), response.text
+
+
+def test_the_log_can_be_limited_to_a_day(client):
+    """A date the admin picks means that whole day, both ends included."""
+    headers = login(client, ADMIN)
+    today = date.today()
+    rows = log_rows(client, headers, date_from=today.isoformat(), date_to=today.isoformat())
+    assert rows, "today's own changes were filtered out"
+    assert all(row["created_at"][:10] == today.isoformat() for row in rows)
+
+    yesterday = today - timedelta(days=1)
+    older = log_rows(client, headers, date_from=yesterday.isoformat(), date_to=yesterday.isoformat())
+    assert older == [], "a day with no changes returned rows"
+
+
+def test_the_log_can_be_limited_to_one_kind_of_change(client):
+    headers = login(client, ADMIN)
+    rows = log_rows(client, headers, action="role")
+    assert rows
+    assert all(row["action"] == "role" for row in rows)

@@ -1,4 +1,5 @@
 """The admin activity log: what changed, who changed it, and when."""
+from datetime import date, datetime, time, timedelta
 from typing import Optional
 
 from sqlalchemy import or_
@@ -56,12 +57,23 @@ def list_activity(
     action: Optional[str] = None,
     q: Optional[str] = None,
     limit: int = 100,
+    date_from: Optional[date] = None,
+    date_to: Optional[date] = None,
 ):
     query = db.query(ActivityLog)
     if entity_type:
         query = query.filter(ActivityLog.entity_type == entity_type)
     if action:
         query = query.filter(ActivityLog.action == action)
+    # A day means that whole day where the shop is, so the range is inclusive at
+    # both ends: date_to is the last day the reader asked for, not the midnight
+    # that starts it.
+    if date_from:
+        query = query.filter(ActivityLog.created_at >= datetime.combine(date_from, time.min))
+    if date_to:
+        query = query.filter(
+            ActivityLog.created_at < datetime.combine(date_to, time.min) + timedelta(days=1)
+        )
     if q and q.strip():
         like = f"%{q.strip()}%"
         query = query.filter(

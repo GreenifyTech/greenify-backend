@@ -102,3 +102,21 @@ class OrderCreateResponse(BaseModel):
     shipping_fee: Optional[Decimal] = None
     shipping_status: str = "to_be_confirmed"
 
+
+
+class AdminOrderCustomer(BaseModel):
+    """Who placed the order. The admin screen had no way to answer that, because
+    no endpoint returned a single order at all."""
+
+    id: int
+    full_name: Optional[str] = None
+    email: Optional[str] = None
+    phone: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+
+class AdminOrderDetail(OrderResponse):
+    customer: Optional[AdminOrderCustomer] = None
+    user_id: Optional[int] = None

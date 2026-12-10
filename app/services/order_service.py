@@ -349,3 +349,26 @@ def admin_order_lines(db: Session, limit: int = 100, offset: int = 0) -> list[di
         }
         for item, order, buyer in rows
     ]
+
+
+def admin_order_detail(db: Session, order_id: int) -> Order:
+    """One order, with its lines, its product rows and the customer who placed it.
+
+    Missing orders raise 404 here rather than returning an empty payload: the
+    admin screen used to say "order not found" for every order because the route
+    did not exist, and a real 404 is the only way to tell the two apart.
+    """
+    from fastapi import HTTPException, status as http_status
+
+    order = (
+        db.query(Order)
+        .options(
+            selectinload(Order.items).selectinload(OrderItem.product),
+            selectinload(Order.user),
+        )
+        .filter(Order.id == order_id)
+        .first()
+    )
+    if not order:
+        raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return order

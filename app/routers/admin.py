@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
@@ -34,7 +35,7 @@ from app.services.support_service import (
 )
 from app.database import get_db
 from app.models.user import User
-from app.schemas.order import OrderResponse
+from app.schemas.order import AdminOrderCustomer, AdminOrderDetail, OrderResponse
 from app.schemas.seller_application import SellerApplicationAdminOut, SellerRejectionIn
 from app.schemas.user import UserResponse
 from app.services import seller_application_service
@@ -42,6 +43,7 @@ from app.services.product_service import set_product_active
 from app.services.review_service import admin_delete_review
 from app.services.auth_service import list_all_users, set_user_active, set_user_role
 from app.services.order_service import (
+    admin_order_detail,
     admin_all_orders,
     admin_order_lines,
     admin_dashboard_stats,
@@ -97,6 +99,20 @@ def all_orders(
     page_size: int = Query(20, ge=1, le=100),
 ):
     return admin_all_orders(db=db, status=status, page=page, page_size=page_size)
+
+
+@router.get("/orders/{order_id}", response_model=AdminOrderDetail)
+def order_detail(
+    order_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_admin),
+):
+    order = admin_order_detail(db=db, order_id=order_id)
+    detail = AdminOrderDetail.model_validate(order)
+    if order.user is not None:
+        detail.customer = AdminOrderCustomer.model_validate(order.user)
+        detail.user_id = order.user.id
+    return detail
 
 
 @router.put("/orders/{order_id}/status")
@@ -334,9 +350,19 @@ def activity_log(
     action: Optional[str] = Query(None),
     q: Optional[str] = Query(None),
     limit: int = Query(100, ge=1, le=500),
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
 ):
-    """What changed, who changed it, newest first."""
-    rows = list_activity(db, entity_type=entity_type, action=action, q=q, limit=limit)
+    """What changed, who changed it, newest first. A date is a whole day."""
+    rows = list_activity(
+        db,
+        entity_type=entity_type,
+        action=action,
+        q=q,
+        limit=limit,
+        date_from=date_from,
+        date_to=date_to,
+    )
     return [activity_row(row) for row in rows]
 
 

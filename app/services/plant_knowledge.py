@@ -589,6 +589,103 @@ RULES: list[dict] = [
         "treatment_ar": "وفر الشمس المباشرة التي يحتاجها نوعه، واستخدم سماداً أعلى في الفوسفور والبوتاسيوم، وأزل الزهور الذابلة، وتوقف عن التقليم أسابيع قبل موسم الإزهار.",
         "confidence": "medium",
     },
+    # --- from the project's own documents ---------------------------------
+    # These five come from the graduation project's source material, not from a
+    # general plant-care page: the soilless-culture deck and the ornamental
+    # flowers chapter. Each keeps the document's own sentence in its reference
+    # fields, for a reviewer, never for the customer. No product, no dose and no
+    # mixing rate appears in any of them.
+    {
+        "id": "soilless_culture",
+        "kind": "project",
+        "title_en": "Growing without soil",
+        "title_ar": "الزراعة بدون تربة",
+        "keywords": [
+            "soilless", "without soil", "hydroponic", "hydroponics", "nutrient solution",
+            "بدون تربة", "هيدروبونيك", "محلول مغذي",
+        ],
+        "cause_en": "Soilless culture means producing plants away from ordinary agricultural soil: the plant grows in any medium other than natural soil, fed by a nutrient solution.",
+        "cause_ar": "الزراعة بدون تربة هي إنتاج النباتات بعيداً عن التربة الزراعية العادية، في أي وسط نمو غير التربة الطبيعية، مع تغذيتها بمحلول مغذي.",
+        "treatment_en": "Its advantages, in the project's own words: it can save up to 90% of the water of ordinary cultivation. It also uses less plant food, it works on saline, rocky or otherwise unusable land, and it yields more per unit of area. Its costs are real too: building it is expensive, one fault in the system reaches every plant at once, an infection in the water spreads through the whole system quickly, and large systems need trained labour.",
+        "treatment_ar": "مميزاتها كما في المشروع: توفير في المياه يصل إلى 90% عن الزراعة التقليدية. وتوفير في الأسمدة، وإمكانية الزراعة في الأراضي الملحية والصخرية وغير الصالحة، وزيادة الإنتاجية في وحدة المساحة. وعيوبها حقيقية كذلك: ارتفاع تكاليف الإنشاء، وأي خلل في النظام يؤثر على كل النباتات، والعدوى المرضية في الماء تنتقل لكل النباتات بسرعة، والنظم الكبيرة تحتاج عمالة مدربة.",
+        "confidence": "high",
+        "ref_document": "2-soilless-culture",
+        "ref_page": "slides 2-3",
+        "ref_text": "هي عملية إنتاج النباتات بعيدا عن التربة الزراعية العادية ... توفير في المياه بنسبة تصل الي 90% عن الزراعة التقليدية ... ارتفاع تكاليف إنشائها ... خطورة العدوى المرضية.",
+    },
+    {
+        "id": "winter_annuals",
+        "kind": "project",
+        "title_en": "Winter annuals: when to sow and when they flower",
+        "title_ar": "الحوليات الشتوية: مواعيد الزراعة والإزهار",
+        "keywords": [
+            "winter annual", "winter annuals", "autumn sowing",
+            "حوليات شتوية", "الحوليات الشتوية", "شتوية", "زراعة الشتاء",
+        ],
+        "cause_en": "Winter annuals live and flower through winter and spring.",
+        "cause_ar": "الحوليات الشتوية تعيش وتزهر في الشتاء والربيع.",
+        "treatment_en": "The chapter's calendar: sow the seed in July, August and September, transplant the seedlings in September, October and November, and they flower from December to May.",
+        "treatment_ar": "الجدول كما في الفصل: تُزرع البذور في يوليو وأغسطس وسبتمبر، وتُشتل في سبتمبر وأكتوبر ونوفمبر، وتزهر من ديسمبر حتى مايو.",
+        "confidence": "high",
+        "ref_document": "1-flower-categories",
+        "ref_page": "annuals and perennials",
+        "ref_text": "الحوليات الشتوية ... تزرع بذورها في يوليو وأغسطس وسبتمبر. وتُشْتَلُ في سبتمبر وأكتوبر ونوفمبر وتزهر من ديسمبر حتى مايو.",
+    },
+    {
+        "id": "summer_annuals",
+        "kind": "project",
+        "title_en": "Summer annuals: when to sow and when they flower",
+        "title_ar": "الحوليات الصيفية: مواعيد الزراعة والإزهار",
+        "keywords": [
+            "summer annual", "summer annuals",
+            "حوليات صيفية", "الحوليات الصيفية", "صيفية", "زراعة الصيف",
+        ],
+        "cause_en": "Summer annuals spend most of their life in summer.",
+        "cause_ar": "الحوليات الصيفية تمضي أكبر فترة من عمرها في الصيف.",
+        "treatment_en": "The chapter's calendar: sow from mid-February to April, transplant in May, and they flower from June to November.",
+        "treatment_ar": "الجدول كما في الفصل: تُزرع البذور من منتصف فبراير إلى أبريل، وتُشتل في مايو، وتزهر من يونيو إلى نوفمبر.",
+        "confidence": "high",
+        "ref_document": "1-flower-categories",
+        "ref_page": "annuals and perennials",
+        "ref_text": "الحوليات الصيفية ... تزرع بذورها في المدة من منتصف فبراير الى أبريل وتشتل ... في شهر مايو وتزهر من يونيو إلى نوفمبر.",
+    },
+    {
+        "id": "annual_vs_perennial",
+        "kind": "project",
+        "title_en": "Annual or perennial",
+        "title_ar": "حولي أم معمر",
+        "keywords": [
+            "annual or perennial", "annual vs perennial", "perennial", "perennials",
+            "الفرق بين الحولي", "حولي ام معمر", "حولي ولا معمر", "الحولي والمعمر",
+            "معمر", "معمرة", "المعمرات",
+        ],
+        "cause_en": "An annual germinates, grows, flowers and dies inside one growing season, in under a year. A perennial keeps its place for several years and renews its growth every year.",
+        "cause_ar": "الحولي ينبت وينمو ويزهر وينهي حياته داخل موسم نمو واحد، في أقل من سنة. والمعمر يبقى في مكانه عدة سنين ويتجدد نموه كل عام.",
+        "treatment_en": "Perennials split the same way annuals do: winter perennials flower with the winter annuals from December to May, and summer perennials flower with the summer annuals from June to November.",
+        "treatment_ar": "المعمرات تنقسم بنفس الطريقة: معمرات شتوية تزهر مع الحوليات الشتوية من ديسمبر إلى مايو، ومعمرات صيفية تزهر مع الحوليات الصيفية من يونيو إلى نوفمبر.",
+        "confidence": "high",
+        "ref_document": "1-flower-categories",
+        "ref_page": "annuals and perennials",
+        "ref_text": "الحوليات ... تنهي حياتها في أقل من سنة ... المعمرات ... تبقى في مكانها عدة سنين ... معمرات شتوية ... ومعمرات صيفية.",
+    },
+    {
+        "id": "flowering_bulbs",
+        "kind": "project",
+        "title_en": "Flowering bulbs",
+        "title_ar": "الأبصال المزهرة",
+        "keywords": [
+            "bulb", "bulbs", "flowering bulbs",
+            "أبصال", "الأبصال المزهرة", "نرجس", "توليب",
+        ],
+        "cause_en": "Flowering bulbs are the second group of ornamental flowering plants, after the seed-grown ones.",
+        "cause_ar": "الأبصال المزهرة هي المجموعة الثانية من نباتات الزينة المزهرة، بعد النباتات التي تتكاثر بالبذور.",
+        "treatment_en": "They are grown and multiplied by vegetative propagation through the bulb. Seed is used only when a new variety is wanted, because seedlings do not keep the parent's variety.",
+        "treatment_ar": "تتكاثر وتنجح زراعتها بطريقة التكاثر الخضري بالأبصال، ولا تُستخدم البذور إلا عند الرغبة في استنباط أصناف وسلالات جديدة، لأن الشتلات لا تحفظ صنف الأم.",
+        "confidence": "high",
+        "ref_document": "1-flower-categories",
+        "ref_page": "flowering bulbs",
+        "ref_text": "الابصال المزهرة ... تتكاثر وتنجح زراعتها بطريقة التكاثر الخضري بالأبصال (ويمكن اكثارها عن طريق بذورها عند الرغبة في استنباط أصناف وسلالات حديثة).",
+    },
 ]
 
 DISCLAIMER_EN = (

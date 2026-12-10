@@ -52,7 +52,10 @@ def list_threads(
     user: User = Depends(get_current_user),
 ):
     rows, next_cursor = chat_service.list_threads(db, user.id, channel, cursor, limit)
-    return ThreadList(threads=[_thread_out(t) for t in rows], next_cursor=next_cursor)
+    return ThreadList(
+        threads=[_thread_out(t, getattr(t, "message_count", 0)) for t in rows],
+        next_cursor=next_cursor,
+    )
 
 
 @router.post("/threads", response_model=ThreadOut, status_code=status.HTTP_201_CREATED)

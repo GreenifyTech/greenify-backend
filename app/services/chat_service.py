@@ -67,7 +67,21 @@ def list_threads(
         q = q.filter(ChatThread.id < cursor)
     rows = q.order_by(ChatThread.id.desc()).limit(take + 1).all()
     next_cursor = rows[take].id if len(rows) > take else None
-    return rows[:take], next_cursor
+    page = rows[:take]
+    # The list says how much conversation each thread holds. One grouped count
+    # for the page, not a query per row.
+    ids = [row.id for row in page]
+    counts = {}
+    if ids:
+        counts = dict(
+            db.query(ChatMessage.thread_id, func.count(ChatMessage.id))
+            .filter(ChatMessage.thread_id.in_(ids))
+            .group_by(ChatMessage.thread_id)
+            .all()
+        )
+    for row in page:
+        row.message_count = counts.get(row.id, 0)
+    return page, next_cursor
 
 
 def rename_thread(db: Session, user_id: int, thread_id: int, title: str) -> ChatThread:

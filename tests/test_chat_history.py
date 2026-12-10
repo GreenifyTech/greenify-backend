@@ -104,3 +104,21 @@ def test_message_limit_and_validation(client):
     empty = client.post(f"/api/chat/threads/{thread_id}/messages", json={"content": ""}, headers=mine)
     assert empty.status_code == 422
     assert client.get("/api/chat/threads").status_code == 401
+
+
+def test_thread_list_says_how_many_messages_it_holds(client):
+    mine = login(client, OWNER)
+    thread = client.post("/api/chat/threads", json={"channel": "assistant"}, headers=mine).json()
+    client.post(
+        f"/api/chat/threads/{thread['id']}/messages",
+        json={"role": "user", "content": "the leaves are yellow"},
+        headers=mine,
+    )
+    client.post(
+        f"/api/chat/threads/{thread['id']}/messages",
+        json={"role": "assistant", "content": "Too much water."},
+        headers=mine,
+    )
+    listed = client.get("/api/chat/threads?channel=assistant", headers=mine).json()["threads"]
+    row = next(t for t in listed if t["id"] == thread["id"])
+    assert row["message_count"] == 2

@@ -1,3 +1,4 @@
+import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -7,9 +8,11 @@ from sqlalchemy.exc import ProgrammingError
 
 from sqlalchemy import func
 
+from app.config import settings
+from app.config import settings
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models.user import User
-from app.models.password_reset import PasswordResetCode
+from app.models.password_reset import PasswordResetCode, PasswordResetToken
 from app.models.user_profile import UserProfile
 from app.services import mail_service
 from app.schemas.user import TokenResponse, UserLogin, UserRegister, UserResponse
@@ -173,6 +176,7 @@ def set_user_role(db: Session, actor: User, user_id: int, role: str) -> dict:
 # A code lives for ten minutes, takes five tries, and cannot be resent within a
 # minute. The numbers live here so the screen never has to invent them.
 RESET_CODE_TTL_MINUTES = 10
+RESET_TOKEN_TTL_MINUTES = 30
 RESET_CODE_MAX_ATTEMPTS = 5
 RESET_CODE_RESEND_SECONDS = 60
 
@@ -222,8 +226,10 @@ def request_password_reset(db: Session, email) -> dict:
             # Send first, store second. A failed send can mark the mailbox down and
             # commit that mark, so a row written before the attempt would survive the
             # failure and make the next attempt answer "sent" for a code nobody got.
+            token = secrets.token_urlsafe(32)
+            link = f"{settings.frontend_url.rstrip('/')}/reset-password?token={token}"
             try:
-                mail_service.send_reset_code(db, key, code)
+                mail_service.send_reset_link(db, key, code, link)
             except mail_service.MailNotConfigured:
                 db.rollback()
                 return _reset_unavailable()
@@ -233,6 +239,15 @@ def request_password_reset(db: Session, email) -> dict:
                     code_hash=hash_password(code),
                     expires_at=_now() + timedelta(minutes=RESET_CODE_TTL_MINUTES),
                     attempts=0,
+                )
+            )
+            # The link's credential: only its hash is stored, so the row is
+            # useless to anyone reading the database.
+            db.add(
+                PasswordResetToken(
+                    user_id=user.id,
+                    token_hash=_token_hash(token),
+                    expires_at=_now() + timedelta(minutes=RESET_TOKEN_TTL_MINUTES),
                 )
             )
             db.commit()
@@ -268,5 +283,52 @@ def confirm_password_reset(db: Session, email, code: str, new_password: str) -> 
         raise invalid
     row.used_at = now
     user.password = hash_password(new_password)
+    db.commit()
+    return {"status": "changed"}
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(str(token).encode()).hexdigest()
+
+
+def revoke_reset_tokens(db: Session, user_id: int, *, commit: bool = True) -> int:
+    """Every link this account still holds stops working.
+
+    Called whenever a password changes, so a link that was mailed, forwarded or
+    logged cannot be used a second time against the same account.
+    """
+    changed = (
+        db.query(PasswordResetToken)
+        .filter(
+            PasswordResetToken.user_id == user_id,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.revoked_at.is_(None),
+        )
+        .update({PasswordResetToken.revoked_at: _now()}, synchronize_session=False)
+    )
+    if commit:
+        db.commit()
+    return int(changed or 0)
+
+
+def confirm_password_reset_token(db: Session, token: str, new_password: str) -> dict:
+    """Spend a link's token: once, before it expires, and never after a revoke."""
+    invalid = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="That link is not valid")
+    if not token:
+        raise invalid
+    row = (
+        db.query(PasswordResetToken)
+        .filter(PasswordResetToken.token_hash == _token_hash(token))
+        .first()
+    )
+    now = _now()
+    if row is None or row.used_at is not None or row.revoked_at is not None or row.expires_at <= now:
+        raise invalid
+    user = db.query(User).filter(User.id == row.user_id).first()
+    if user is None:
+        raise invalid
+    row.used_at = now
+    user.password = hash_password(new_password)
+    revoke_reset_tokens(db, user.id, commit=False)
     db.commit()
     return {"status": "changed"}

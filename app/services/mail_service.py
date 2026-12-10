@@ -145,6 +145,49 @@ def mark_down(db, reason: str) -> None:
     _note(db, "down", sender, f"Reset mail is down{(': ' + reason) if reason else ''}")
 
 
+def send_reset_link(db, to: str, code: str, link: str) -> None:
+    """Send the reset link, with the six digits underneath for anyone who would
+    rather type them. The link carries the opaque token, never the code."""
+    if not can_send(db):
+        raise MailNotConfigured("no mail transport is configured")
+    row = credential(db)
+    try:
+        access = _access_token(row.refresh_token)
+    except MailNotConfigured as error:
+        mark_down(db, "the refresh token was refused")
+        raise MailNotConfigured(str(error)) from error
+
+    message = EmailMessage()
+    message["To"] = to
+    message["From"] = row.sender or "greenify.eg@gmail.com"
+    message["Subject"] = "Greenify password reset"
+    message.set_content(
+        "Open this link to choose a new password. It works once, for 30 minutes:\n"
+        "{link}\n\n"
+        "If you would rather type a code, this one works once, for 10 minutes: {code}\n\n"
+        "If you did not ask for this, ignore this message and nothing changes.\n\n"
+        "افتح اللينك ده عشان تختار كلمة سر جديدة. شغّال مرة واحدة، ولمدة 30 دقيقة:\n"
+        "{link}\n\n"
+        "ولو تحب تكتب كود، ده كود شغّال مرة واحدة ولمدة 10 دقايق: {code}\n\n"
+        "لو مطلبتهوش، اتجاهله وهيحصل حاجة.\n".format(link=link, code=code)
+    )
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
+    request = urllib.request.Request(
+        GMAIL_SEND,
+        data=json.dumps({"raw": raw}).encode(),
+        headers={"Authorization": f"Bearer {access}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            response.read()
+    except urllib.error.HTTPError as error:
+        mark_down(db, f"the send was refused ({error.code})")
+        raise MailNotConfigured(f"send refused: {error.code}") from error
+    except Exception as error:  # noqa: BLE001
+        mark_down(db, f"the send failed ({type(error).__name__})")
+        raise MailNotConfigured("send failed") from error
+
+
 def send_reset_code(db, to: str, code: str) -> None:
     """Send the six digits, or raise MailNotConfigured without pretending."""
     if not can_send(db):

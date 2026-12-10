@@ -66,14 +66,15 @@ def test_confirm_without_a_code_is_the_same_answer_for_both(client, monkeypatch)
 def test_with_a_transport_a_code_is_created_and_spent_once(client, monkeypatch):
     sent = {}
 
-    def fake_send(db, to, code):
+    def fake_send(db, to, code, link):
         sent["to"] = to
         sent["code"] = code
+        sent["link"] = link
 
     monkeypatch.setenv("MAIL_TRANSPORT", "gmail_api")
     monkeypatch.setenv("GMAIL_CLIENT_ID", "client-id")
     monkeypatch.setenv("GMAIL_CLIENT_SECRET", "client-secret")
-    monkeypatch.setattr(mail_service, "send_reset_code", fake_send)
+    monkeypatch.setattr(mail_service, "send_reset_link", fake_send)
 
     db = SessionLocal()
     db.query(MailCredential).delete()
@@ -115,13 +116,13 @@ def test_with_a_transport_a_code_is_created_and_spent_once(client, monkeypatch):
 
 
 def test_a_failed_send_stores_no_code(client, monkeypatch):
-    def explode(db, to, code):
+    def explode(db, to, code, link):
         raise mail_service.MailNotConfigured("provider down")
 
     monkeypatch.setenv("MAIL_TRANSPORT", "gmail_api")
     monkeypatch.setenv("GMAIL_CLIENT_ID", "client-id")
     monkeypatch.setenv("GMAIL_CLIENT_SECRET", "client-secret")
-    monkeypatch.setattr(mail_service, "send_reset_code", explode)
+    monkeypatch.setattr(mail_service, "send_reset_link", explode)
 
     db = SessionLocal()
     db.query(PasswordResetCode).delete()
@@ -143,7 +144,7 @@ def test_the_three_answers_are_different_once_mail_is_configured(client, monkeyp
     was broken. The owner accepted the enumeration tradeoff for these two.
     """
     monkeypatch.setattr(mail_service, "can_send", lambda db: True)
-    monkeypatch.setattr(mail_service, "send_reset_code", lambda db, to, code: None)
+    monkeypatch.setattr(mail_service, "send_reset_link", lambda db, to, code, link: None)
 
     sent = client.post("/api/auth/password-reset/request", json={"email": "buyer@example.com"})
     assert sent.json()["status"] == "sent"

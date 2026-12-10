@@ -8,6 +8,7 @@ from app.database import get_db
 from app.models.user import User
 from app.schemas.user import (
     LoginRequest,
+    PasswordResetTokenConfirm,
     PasswordResetConfirm,
     PasswordResetRequest,
     TokenResponse,
@@ -16,6 +17,7 @@ from app.schemas.user import (
 )
 from app.services.auth_service import (
     confirm_password_reset,
+    confirm_password_reset_token,
     login_user,
     login_user_with_credentials,
     register_user,
@@ -85,6 +87,13 @@ def password_reset_confirm(payload: PasswordResetConfirm, db: Session = Depends(
     return confirm_password_reset(
         db=db, email=payload.email, code=payload.code, new_password=payload.new_password
     )
+
+
+@router.post("/password-reset/confirm-token", dependencies=[Depends(rate_limit(10, 60, "reset-confirm"))])
+def password_reset_confirm_token(payload: PasswordResetTokenConfirm, db: Session = Depends(get_db)):
+    """The link's way in. The token is the only credential: no address is sent,
+    because the row already knows whose link it is."""
+    return confirm_password_reset_token(db=db, token=payload.token, new_password=payload.new_password)
 
 
 @router.get("/me", response_model=UserResponse)

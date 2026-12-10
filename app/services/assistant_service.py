@@ -93,6 +93,26 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", _latin_digits(text or "")).strip()
 
 
+# A reply that stops mid-word reads as a broken shop. The model sometimes stops
+# early, so a cut reply is asked for once more and then trimmed back to its last
+# complete sentence rather than shown as half a word.
+_SENTENCE_END = re.compile(r"[.!?\u061f\u2026][\"'\u00bb\u201d\u2019)]*$")
+_SENTENCE_CUT = re.compile(r"[.!?\u061f\u2026][\"'\u00bb\u201d\u2019)]*(?=\s|$)")
+
+
+def ends_a_sentence(text: str) -> bool:
+    return bool(_SENTENCE_END.search((text or "").strip()))
+
+
+def last_full_sentence(text: str) -> str:
+    """Everything up to the last complete sentence, or empty when there is none."""
+    plain = (text or "").strip()
+    ends = [match.end() for match in _SENTENCE_CUT.finditer(plain)]
+    if not ends:
+        return ""
+    return plain[: ends[-1]].strip()
+
+
 def looks_like_health_question(text: str) -> bool:
     plain = (text or "").lower()
     return any(word in plain for word in _HEALTH_WORDS)
@@ -150,11 +170,16 @@ def ask_assistant(
         "reasoning": {"effort": "low"},
         "provider": {"sort": "throughput"},
     }
+    return _ask_model(body, timeout)
+
+
+def _post(body: dict, timeout: float | None) -> str | None:
+    """One call to the model, cleaned, or None when it cannot be reached."""
     request = urllib.request.Request(
         ENDPOINT,
         data=json.dumps(body).encode("utf-8"),
         headers={
-            "Authorization": f"Bearer {key}",
+            "Authorization": f"Bearer {settings.openrouter_api_key}",
             "Content-Type": "application/json",
             "HTTP-Referer": settings.frontend_url,
             "X-Title": "Greenify Assistant",
@@ -173,6 +198,18 @@ def ask_assistant(
         return None
     answer = _clean(((choices[0].get("message") or {}).get("content")) or "")
     return answer or None
+
+
+def _ask_model(body: dict, timeout: float | None) -> str | None:
+    answer = _post(body, timeout)
+    if not answer or ends_a_sentence(answer):
+        return answer
+    # The reply stopped mid-sentence: ask once more, and if it stops again show
+    # only the part that is whole sentences.
+    again = _post(body, timeout)
+    if again and ends_a_sentence(again):
+        return again
+    return last_full_sentence(answer) or last_full_sentence(again or "") or None
 
 
 def _price(value) -> str:

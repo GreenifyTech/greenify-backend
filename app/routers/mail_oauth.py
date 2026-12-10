@@ -29,10 +29,10 @@ SETUP_STATE_MINUTES = 15
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Greenify mail</title><style>
-body{font-family:system-ui,-apple-system,sans-serif;margin:0;display:grid;
-place-items:center;min-height:100vh;background:#f5efe4;color:#1d2a22}
-main{max-width:34rem;padding:2rem;border:1px solid #cfc3a6;border-radius:6px;background:#fdfaf3}
-h1{font-size:1.25rem;margin:0 0 .5rem}p{margin:.25rem 0;line-height:1.5}
+body{{font-family:system-ui,-apple-system,sans-serif;margin:0;display:grid;
+place-items:center;min-height:100vh;background:#f5efe4;color:#1d2a22}}
+main{{max-width:34rem;padding:2rem;border:1px solid #cfc3a6;border-radius:6px;background:#fdfaf3}}
+h1{{font-size:1.25rem;margin:0 0 .5rem}}p{{margin:.25rem 0;line-height:1.5}}
 </style></head><body><main><h1>{title}</h1><p>{body}</p></main></body></html>"""
 
 

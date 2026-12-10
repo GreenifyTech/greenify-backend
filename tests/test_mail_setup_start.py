@@ -143,3 +143,59 @@ def test_a_second_link_is_refused_once_a_mailbox_is_connected(client, configured
     response = client.post("/api/auth/google/start",
                            headers={"Authorization": f"Bearer {_token('root@mail.example.com')}"})
     assert response.status_code == 409
+
+
+def _fresh_state() -> str:
+    db = SessionLocal()
+    try:
+        from app.routers.mail_oauth import create_setup
+        return create_setup(db)
+    finally:
+        db.close()
+
+
+def test_the_success_page_renders_and_stores_the_credential(client, configured, monkeypatch):
+    monkeypatch.setattr("app.services.mail_service.exchange_code",
+                        lambda code: ("refresh-token-value", "greenify.eg@gmail.com"))
+    state = _fresh_state()
+    response = client.get(f"/api/auth/google/callback?state={state}&code=auth-code")
+    assert response.status_code == 200
+    assert "Connected" in response.text
+    assert "greenify.eg@gmail.com" in response.text
+    assert "refresh-token-value" not in response.text
+
+    db = SessionLocal()
+    try:
+        row = db.query(MailCredential).order_by(MailCredential.id.desc()).first()
+        assert row is not None and row.sender == "greenify.eg@gmail.com"
+        used = db.query(MailSetup).filter(MailSetup.state == state).first()
+        assert used.used_at is not None
+    finally:
+        db.close()
+
+
+def test_a_denied_consent_says_so_and_stores_nothing(client, configured):
+    state = _fresh_state()
+    response = client.get(f"/api/auth/google/callback?state={state}&error=access_denied")
+    assert response.status_code == 400
+    assert "Nothing changed" in response.text
+    db = SessionLocal()
+    try:
+        assert db.query(MailCredential).count() == 0
+    finally:
+        db.close()
+
+
+def test_a_replayed_state_is_refused(client, configured, monkeypatch):
+    monkeypatch.setattr("app.services.mail_service.exchange_code",
+                        lambda code: ("refresh-token-value", "greenify.eg@gmail.com"))
+    state = _fresh_state()
+    assert client.get(f"/api/auth/google/callback?state={state}&code=one").status_code == 200
+    db = SessionLocal()
+    try:
+        db.query(MailCredential).delete()
+        db.commit()
+    finally:
+        db.close()
+    second = client.get(f"/api/auth/google/callback?state={state}&code=two")
+    assert second.status_code == 410

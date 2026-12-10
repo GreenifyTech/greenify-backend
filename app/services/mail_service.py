@@ -18,6 +18,8 @@ import urllib.request
 from email.message import EmailMessage
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+CONSENT_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send"
 GMAIL_SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
 GMAIL_PROFILE = "https://gmail.googleapis.com/gmail/v1/users/me/profile"
 DEFAULT_REDIRECT = "https://greenify-api-50cz.onrender.com/api/auth/google/callback"
@@ -41,6 +43,28 @@ def client_secret() -> str:
 
 def redirect_uri() -> str:
     return (os.getenv("GMAIL_REDIRECT_URI") or DEFAULT_REDIRECT).strip()
+
+
+def authorization_url(state: str) -> str:
+    """The consent link the owner opens once.
+
+    Offline access and an explicit consent prompt are what make Google return a
+    refresh token; without them a second handshake returns nothing to store. The
+    hint only preselects the shop's own address, it grants nothing.
+    """
+    params = {
+        "client_id": client_id(),
+        "redirect_uri": redirect_uri(),
+        "response_type": "code",
+        "scope": GMAIL_SEND_SCOPE,
+        "access_type": "offline",
+        "prompt": "consent",
+        "state": state,
+    }
+    hint = (os.getenv("MAIL_FROM") or "").strip()
+    if "@" in hint:
+        params["login_hint"] = hint
+    return CONSENT_URL + "?" + urllib.parse.urlencode(params)
 
 
 def setup_enabled() -> bool:

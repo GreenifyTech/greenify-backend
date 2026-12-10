@@ -14,8 +14,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.core.deps import get_current_admin
 from app.database import get_db
 from app.models.mail import MailCredential, MailSetup
+from app.models.user import User
 from app.services import activity_service, mail_service
 
 router = APIRouter(prefix="/api/auth", tags=["Mail setup"])
@@ -48,6 +50,27 @@ def create_setup(db: Session) -> str:
     db.add(MailSetup(state=state, expires_at=_now() + timedelta(minutes=SETUP_STATE_MINUTES)))
     db.commit()
     return state
+
+
+@router.post("/google/start")
+def google_start(
+    _: User = Depends(get_current_admin),
+    db: Session = Depends(get_db),
+):
+    """Hand the owner one consent link, and nothing else.
+
+    Admin-only, and inert unless MAIL_SETUP_ENABLED is on, so the link cannot be
+    minted by anyone who happens to find the route. What comes back is a public
+    client id and a single-use state; the token never travels this way.
+    """
+    if not mail_service.setup_enabled():
+        raise HTTPException(status_code=404, detail="Not Found")
+    if not mail_service.client_id() or not mail_service.client_secret():
+        raise HTTPException(status_code=503, detail="The Gmail client is not configured")
+    if mail_service.credential(db) is not None:
+        raise HTTPException(status_code=409, detail="A mailbox is already connected")
+    state = create_setup(db)
+    return {"url": mail_service.authorization_url(state), "expires_in_minutes": SETUP_STATE_MINUTES}
 
 
 @router.get("/google/callback")

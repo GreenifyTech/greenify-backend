@@ -247,6 +247,10 @@ def _rules_payload(question: str, lang: str, reason: str | None = None, edited: 
         "follow_up": follow_en if lang != "ar" else follow_ar,
         "language": lang,
         "plant": plants[0] if plants else None,
+        # The kind of rule that answered. A question about a concept (the
+        # project's own material) is not a plant condition, so the shop has
+        # nothing to put beside it.
+        "rule_kind": rule["kind"] if rule else None,
     }, lang)
 
 

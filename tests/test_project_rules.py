@@ -76,3 +76,94 @@ def test_project_rules_never_carry_a_dose_or_a_product_rate():
                 rule["title_ar"] if lang == "ar" else rule["title_en"], lang
             )
             assert payload["label_notice"] is False
+
+
+# The shop's "what's in the store for this case" line belongs to a plant
+# condition, not to a question about a concept. These two go through the real
+# endpoint, because the choice is made in the router.
+import os
+import uuid
+from decimal import Decimal
+
+os.environ.setdefault("SECRET_KEY", "test-secret")
+os.environ.setdefault("DATABASE_URL", "sqlite:///./test_greenify.db")
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.arabic import build_search_text
+from app.core.security import hash_password
+from app.database import Base, SessionLocal, engine
+from app.main import app
+from app.models.category import Category
+from app.models.product import Product
+from app.models.user import User
+
+
+@pytest.fixture(scope="module")
+def client():
+    Base.metadata.create_all(bind=engine)
+    db = SessionLocal()
+    try:
+        category = db.query(Category).filter(Category.name == "Care").first()
+        if not category:
+            category = Category(name="Care", name_ar="رعاية")
+            db.add(category)
+            db.flush()
+        seller = db.query(User).filter(User.email == "doctor.rules@example.com").first()
+        if not seller:
+            seller = User(
+                full_name="Rules Seller",
+                email="doctor.rules@example.com",
+                password=hash_password("Passw0rd!x"),
+                role="seller",
+                is_active=True,
+            )
+            db.add(seller)
+            db.flush()
+        if not db.query(Product).filter(Product.name == "Seaweed Extract 250 ml").first():
+            db.add(Product(
+                category_id=category.id,
+                name="Seaweed Extract 250 ml",
+                name_ar="مستخلص طحالب بحرية 250 مل",
+                price=Decimal("140.00"),
+                stock=5,
+                seller_id=seller.id,
+                search_text=build_search_text("Seaweed Extract 250 ml", "مستخلص طحالب بحرية 250 مل"),
+            ))
+        db.commit()
+    finally:
+        db.close()
+    return TestClient(app)
+
+
+def _headers(client: TestClient) -> dict:
+    email = f"rules.{uuid.uuid4().hex[:8]}@example.com"
+    body = {"full_name": "Rules Doctor", "email": email, "password": "Passw0rd!x"}
+    reg = client.post("/api/auth/register", json=body)
+    assert reg.status_code in (200, 201), reg.text
+    r = client.post("/api/auth/login", json={"email": email, "password": body["password"]})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_a_concept_question_gets_no_product_beside_it(client):
+    r = client.post(
+        "/api/ai/diagnose",
+        json={"symptoms": "ايه هي الزراعة بدون تربة؟", "lang": "ar", "mode": "fast"},
+        headers=_headers(client),
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["possible_disease_ar"] == "الزراعة بدون تربة"
+    assert body["product"] is None
+
+
+def test_a_plant_condition_still_gets_its_product(client):
+    r = client.post(
+        "/api/ai/diagnose",
+        json={"symptoms": "my monstera has yellow leaves", "lang": "en", "mode": "fast"},
+        headers=_headers(client),
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["product"] is not None

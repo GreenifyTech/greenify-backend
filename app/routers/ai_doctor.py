@@ -41,12 +41,14 @@ def diagnose(
     if result.get("source") == "rules" and result.get("reason"):
         label = f"{label} [{result['reason']}]"[:255]
     # The shop's own answer to "what do I do about it": one real product from
-    # the shelf that matches what the answer is about, or nothing at all.
+    # the shelf that matches what the answer is about, or nothing at all. A
+    # question about a concept (the project's own material) has no condition to
+    # treat, so it gets no product beside it.
     haystack = " ".join(
         str(result.get(key) or "")
         for key in ("answer", "possible_disease", "cause", "treatment", "treatment_ar", "cause_ar", "possible_disease_ar")
     )
-    suggestion = pick_product(db, haystack)
+    suggestion = None if result.get("rule_kind") == "project" else pick_product(db, haystack)
     result["product"] = product_payload(suggestion) if suggestion else None
 
     db.add(DiagnosticLog(symptoms=payload.symptoms, detected_disease=label[:255]))

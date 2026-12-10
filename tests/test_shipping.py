@@ -51,6 +51,7 @@ def place(client, h, governorate="Cairo", key=None):
     pid = client.get("/api/products").json()
     pid = (pid["items"] if isinstance(pid, dict) else pid)[0]["id"]
     body = {"items": [{"product_id": pid, "quantity": 1}], "shipping_address": "12 Test Street, Nasr City",
+            "contact_phone": "01012345678",
             "shipping_governorate": governorate}
     return client.post("/api/orders", json=body, headers=h)
 
@@ -141,6 +142,7 @@ def test_tiers_quote_the_governorate_the_address_is_in(client):
     big = client.post("/api/orders", json={
         "items": [{"product_id": pid, "quantity": 4}],
         "shipping_address": "12 Test Street, Nasr City",
+        "contact_phone": "01012345678",
         "shipping_governorate": "Aswan",
     }, headers=h).json()
     assert Decimal(str(big["shipping_fee"])) == Decimal("0.00")

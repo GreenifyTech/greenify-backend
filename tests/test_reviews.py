@@ -117,6 +117,7 @@ def test_verified_purchase_follows_delivery(client):
         "items": [{"product_id": pid, "quantity": 1}],
         "payment_method": "cash_on_delivery",
         "shipping_address": "Cairo",
+        "contact_phone": "01012345678",
     }, headers=headers)
     assert order.status_code in (200, 201), order.text
     # A COD order that has not arrived is not a purchase yet.

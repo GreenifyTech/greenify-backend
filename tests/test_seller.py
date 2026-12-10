@@ -72,6 +72,7 @@ def place_order(client):
         ],
         "payment_method": "cash_on_delivery",
         "shipping_address": "12 El Nasr St, Maadi\nCairo\n01012345678",
+        "contact_phone": "01012345678",
         "notes": "Call before 6pm",
     }
     response = client.post("/api/orders", json=body, headers=headers)

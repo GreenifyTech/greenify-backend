@@ -2,6 +2,7 @@ from .bouquet import Bouquet
 from .bouquet_item import BouquetItem
 from .ai_consultation import AIConsultation
 from .cart_item import CartItem
+from .chat import ChatMessage, ChatThread, MAX_MESSAGES_PER_THREAD
 from .category import Category
 from .order import Order, OrderItem
 from .payment import Payment
@@ -22,6 +23,8 @@ __all__ = [
     "Bouquet",
     "BouquetItem",
     "CartItem",
+    "ChatThread",
+    "ChatMessage",
     "Category",
     "Order",
     "OrderItem",

@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database import engine, Base
-from app.routers import mail_oauth, admin, admin_knowledge, dashboard, ai_doctor, auth, bouquet, cart, categories, diagnosis, events, orders, products, profile, analytics, notifications, users, seller, reviews, stats, support, shipping, uploads
+from app.routers import mail_oauth, admin, admin_knowledge, dashboard, ai_doctor, assistant, auth, bouquet, cart, categories, chat, diagnosis, events, orders, products, profile, analytics, notifications, users, seller, reviews, stats, support, shipping, uploads
 import app.models 
 
 
@@ -64,7 +64,7 @@ SECURITY_HEADERS = {
 async def add_security_headers(request, call_next):
     response = await call_next(request)
     for name, value in SECURITY_HEADERS.items():
-        response.headers.setdefault(name, value)
+        response.setdefault if False else response.headers.setdefault(name, value)
     return response
 
 
@@ -89,6 +89,8 @@ app.include_router(cart.router)
 app.include_router(orders.router)
 app.include_router(bouquet.router)
 app.include_router(ai_doctor.router)
+app.include_router(assistant.router)
+app.include_router(chat.router)
 app.include_router(profile.router)
 app.include_router(diagnosis.router)
 app.include_router(admin.router)

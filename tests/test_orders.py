@@ -68,6 +68,7 @@ def order_payload(quantity):
         "items": [{"product_id": product_row().id, "quantity": quantity}],
         "payment_method": "cash_on_delivery",
         "shipping_address": "12 Nile St, Giza",
+        "contact_phone": "01012345678",
         "notes": "leave at the door",
     }
 
@@ -122,3 +123,21 @@ def test_cancel_after_shipping_is_refused(client):
 
     assert client.post(f"/api/orders/{order_id}/cancel", headers=headers).status_code == 400
     assert product_row().stock == 4
+
+
+def test_order_without_a_phone_is_refused(client):
+    # The courier has to be able to call. The browser form requires a number;
+    # the API refuses one without it rather than trusting the browser.
+    set_stock(5)
+    headers = auth_headers(client, "buyer5@orders.example.com")
+    body = order_payload(1)
+    body.pop("contact_phone")
+    response = client.post("/api/orders", json=body, headers=headers)
+    assert response.status_code == 422, response.text
+    assert product_row().stock == 5
+
+    body = order_payload(1)
+    body["contact_phone"] = "   "
+    response = client.post("/api/orders", json=body, headers=headers)
+    assert response.status_code == 422, response.text
+    assert product_row().stock == 5

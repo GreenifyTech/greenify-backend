@@ -19,7 +19,9 @@ class OrderCreate(BaseModel):
     shipping_address: str = Field(min_length=5, max_length=500)
     shipping_governorate: Optional[str] = Field(default=None, max_length=100)
     contact_name: Optional[str] = Field(default=None, max_length=100)
-    contact_phone: Optional[str] = Field(default=None, max_length=30)
+    # The courier has to be able to call the customer before the van leaves, so
+    # the phone is required here and not only in the browser form.
+    contact_phone: str = Field(max_length=30)
     notes: Optional[str] = Field(default=None, max_length=1000)
     # The same key on a retried submit returns the order already placed.
     idempotency_key: Optional[str] = Field(default=None, min_length=8, max_length=64)
@@ -45,8 +47,8 @@ class OrderCreate(BaseModel):
     @field_validator("contact_phone")
     @classmethod
     def _phone(cls, value):
-        if value is None or value == "":
-            return None
+        if value is None or not str(value).strip():
+            raise ValueError("Enter a phone number the courier can call")
         digits = normalize_digits(value)
         kept = "".join(ch for ch in digits if ch.isdigit() or ch == "+")
         if len(kept.lstrip("+")) < 8:

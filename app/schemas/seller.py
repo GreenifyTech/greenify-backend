@@ -38,6 +38,10 @@ class SellerOrderLine(BaseModel):
     subtotal: Decimal
     shipping_address: str
     notes: Optional[str] = None
+    # The seller's own line is not the order's value: these two say what the
+    # buyer actually paid and how much of it was shipping.
+    order_total: Optional[Decimal] = None
+    shipping_fee: Optional[Decimal] = None
 
 
 class ItemStatusUpdate(BaseModel):

@@ -75,6 +75,10 @@ def _line(item, order, buyer) -> dict:
         "subtotal": item.subtotal,
         "shipping_address": order.shipping_address,
         "notes": order.notes,
+        # What the buyer paid in all, and the shipping named beside it, so a
+        # seller never mistakes their own line for the order's value.
+        "order_total": order.total_amount,
+        "shipping_fee": getattr(order, "shipping_fee", None),
     }
 
 

@@ -193,7 +193,7 @@ def send_reset_link(db, to: str, code: str, link: str) -> None:
         "افتح اللينك ده عشان تختار كلمة سر جديدة. شغّال مرة واحدة، ولمدة 30 دقيقة:\n"
         "{link}\n\n"
         "ولو تحب تكتب كود، ده كود شغّال مرة واحدة ولمدة 10 دقايق: {code}\n\n"
-        "لو مطلبتهوش، اتجاهله وهيحصل حاجة.\n".format(link=link, code=code)
+        "لو مطلبتهوش، اتجاهله ومش هيحصل أي حاجة.\n".format(link=link, code=code)
     )
     raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
     request = urllib.request.Request(
@@ -231,7 +231,7 @@ def send_reset_code(db, to: str, code: str) -> None:
         "Your Greenify reset code is {code}. It works once, for 10 minutes.\n"
         "If you did not ask for it, ignore this message and nothing changes.\n\n"
         "كود استعادة كلمة السر في Greenify هو {code}. صالح مرة واحدة ولمدة 10 دقايق.\n"
-        "لو مطلبتهوش، اتجاهله وهيحصل حاجة.\n".format(code=code)
+        "لو مطلبتهوش، اتجاهله ومش هيحصل أي حاجة.\n".format(code=code)
     )
     raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
     request = urllib.request.Request(

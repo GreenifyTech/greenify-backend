@@ -10,6 +10,8 @@ from app.models.user import User
 from app.schemas.product import ProductCreate, ProductResponse, ProductUpdate
 from app.schemas.seller import ItemStatusUpdate, SellerOrderLine, SellerOverview
 from app.schemas.seller_application import SellerApplicationIn, SellerApplicationOut
+from app.config import settings
+from app.services import static_image_service
 from app.services.cloudinary_service import upload_image
 from app.services.seller_application_service import my_application, submit_application
 from app.services.seller_service import (
@@ -78,7 +80,12 @@ def product_create(
         image_url=uploaded or image_url,
         product_type=product_type,
     )
-    return create_seller_product(db, seller, payload)
+    product = create_seller_product(db, seller, payload)
+    # The photo's second home is written with the product it belongs to, so the
+    # fallback is never a URL that answers 404.
+    if uploaded:
+        static_image_service.sync_quietly(db, product, settings.frontend_url)
+    return product
 
 
 @router.put("/products/{product_id}", response_model=ProductResponse)
@@ -112,7 +119,10 @@ def product_update(
         "product_type": product_type,
     }
     payload = ProductUpdate(**{k: v for k, v in data.items() if v is not None})
-    return update_seller_product(db, seller, product_id, payload)
+    product = update_seller_product(db, seller, product_id, payload)
+    if uploaded:
+        static_image_service.sync_quietly(db, product, settings.frontend_url)
+    return product
 
 
 @router.delete("/products/{product_id}", status_code=204)

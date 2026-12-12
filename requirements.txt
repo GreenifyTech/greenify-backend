@@ -11,3 +11,6 @@ python-multipart==0.0.9
 email-validator==2.3.0
 cloudinary
 psycopg2-binary
+# The static photo copy is re-encoded to webp with Pillow. Without it the copy
+# silently never happens, which is how the fallback ends up with nothing behind it.
+Pillow==12.3.0

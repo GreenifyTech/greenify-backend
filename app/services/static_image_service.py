@@ -86,8 +86,10 @@ def sync_product(product, base: str = "") -> bool:
     try:
         write_copy(product.id, fetch(url))
         return True
-    except Exception:  # noqa: BLE001 - a missing copy must never fail a save
-        logger.warning("static copy failed for product %s", getattr(product, "id", "?"))
+    except Exception as exc:  # noqa: BLE001 - a missing copy must never fail a save
+        # Name the reason: a missing dependency used to show up here as a bare
+        # "failed" line, and the copy quietly never happened.
+        logger.warning("static copy failed for product %s: %s", getattr(product, "id", "?"), exc)
         return False
 
 
@@ -95,5 +97,5 @@ def sync_quietly(db, product, base: str = "") -> None:
     """The hook the save path calls. It never raises and never blocks the save."""
     try:
         sync_product(product, base)
-    except Exception:  # noqa: BLE001
-        logger.warning("static copy skipped for product %s", getattr(product, "id", "?"))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("static copy skipped for product %s: %s", getattr(product, "id", "?"), exc)

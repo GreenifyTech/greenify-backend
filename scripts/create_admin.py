@@ -74,7 +74,8 @@ def run(email: str, password: str, sql_only: bool = False) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create or reset admin user.")
     parser.add_argument("--email", default="admin@greenify.eg")
-    parser.add_argument("--password", default="Admin@Greenify2024!")
+    parser.add_argument("--password", required=True,
+                        help="Admin password (required: the script will not invent one)")
     parser.add_argument("--sql-only", action="store_true")
     args = parser.parse_args()
 

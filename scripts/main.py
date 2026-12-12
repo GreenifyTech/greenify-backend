@@ -17,7 +17,8 @@ def main():
     # Admin Commands
     reset_parser = subparsers.add_parser("reset_admin", help="Reset or create admin user")
     reset_parser.add_argument("--email", default="admin@greenify.eg", help="Admin email")
-    reset_parser.add_argument("--password", default="admin123", help="Admin password")
+    reset_parser.add_argument("--password", required=True,
+                              help="Admin password (required: the script will not invent one)")
     
     subparsers.add_parser("check_admins", help="List all admin users")
 

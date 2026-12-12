@@ -2,7 +2,12 @@ from app.models.user import User
 from app.core.security import hash_password
 from scripts.utils import get_db
 
-def reset_admin(email="admin@greenify.eg", password="admin123"):
+def reset_admin(email: str, password: str):
+    """Reset or create an admin. The password is always given, never assumed:
+    a default here would become the live admin's password the first time
+    somebody ran this against a real database."""
+    if not (password or "").strip():
+        raise SystemExit("reset_admin needs an explicit password; there is no default.")
     with get_db() as db:
         admin = db.query(User).filter(User.email == email).first()
         if admin:
@@ -10,7 +15,7 @@ def reset_admin(email="admin@greenify.eg", password="admin123"):
             admin.is_admin = True
             admin.is_active = True
             db.commit()
-            print(f"Admin '{email}' password reset to '{password}'")
+            print(f"Admin '{email}' password reset.")
         else:
             new_admin = User(
                 full_name="Admin User",
@@ -22,7 +27,7 @@ def reset_admin(email="admin@greenify.eg", password="admin123"):
             )
             db.add(new_admin)
             db.commit()
-            print(f"Admin user '{email}' created with password '{password}'")
+            print(f"Admin user '{email}' created.")
 
 def check_admins():
     with get_db() as db:

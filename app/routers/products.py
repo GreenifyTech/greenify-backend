@@ -97,12 +97,25 @@ def products_facets(
 # In-memory storage for live viewers: {product_id: {client_ip: last_seen}}
 viewers_data = {}
 
+# One dictionary entry per product id anyone asks about, and the id comes from
+# the URL, so the map used to grow with every made-up number a caller sent and
+# stayed that way. The count is bounded now: past this many products the least
+# recently seen one is dropped, which costs a viewer count and nothing else.
+MAX_TRACKED_PRODUCTS = 200
+
 
 @router.get("/{product_id}/live-viewers")
 def get_product_viewers(product_id: int, request: Request):
     """Tracks and returns the number of active viewers for a product (per client IP)."""
     client_host = request.client.host if request.client else "unknown"
     now = datetime.utcnow()
+
+    if product_id not in viewers_data and len(viewers_data) >= MAX_TRACKED_PRODUCTS:
+        oldest = min(
+            viewers_data,
+            key=lambda tracked: max(viewers_data[tracked].values(), default=datetime.min),
+        )
+        viewers_data.pop(oldest, None)
 
     viewers_data.setdefault(product_id, {})
     viewers_data[product_id][client_host] = now

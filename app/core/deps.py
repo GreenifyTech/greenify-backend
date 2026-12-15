@@ -40,7 +40,16 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     user_id = payload["sub"]
-    user = db.query(User).filter(User.id == int(user_id)).first()
+    try:
+        user = db.query(User).filter(User.id == int(user_id)).first()
+    except (TypeError, ValueError):
+        # A subject that is not a user id is a token this API did not mint for
+        # this purpose. It is a refusal, not a crash.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -49,6 +58,14 @@ def get_current_user(
         )
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
+    if (payload.get("tokenVersion") or 0) != (user.token_version or 0):
+        # The password changed after this token was minted. Whoever held the old
+        # one is not the account holder any more.
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your session has ended. Please log in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     return user
 
 
@@ -82,8 +99,13 @@ def get_optional_user(
         return None
     if not payload or "sub" not in payload:
         return None
-    user = db.query(User).filter(User.id == int(payload["sub"])).first()
+    try:
+        user = db.query(User).filter(User.id == int(payload["sub"])).first()
+    except (TypeError, ValueError):
+        return None
     if not user or not user.is_active:
+        return None
+    if (payload.get("tokenVersion") or 0) != (user.token_version or 0):
         return None
     return user
 

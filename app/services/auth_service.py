@@ -77,7 +77,15 @@ def login_user_with_credentials(db: Session, email: str, password: str) -> Token
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
 
-    token = create_access_token(data={"sub": str(user.id), "role": user.role})
+    token = create_access_token(
+        data={
+            "sub": str(user.id),
+            "role": user.role,
+            # Which generation of the account's tokens this one belongs to. The
+            # check on every request compares it with the row's current value.
+            "tokenVersion": user.token_version or 0,
+        }
+    )
 
     # Override user response with profile data if available
     user_data = {
@@ -283,6 +291,9 @@ def confirm_password_reset(db: Session, email, code: str, new_password: str) -> 
         raise invalid
     row.used_at = now
     user.password = hash_password(new_password)
+    # Every token minted before this reset stops working now, which is the point
+    # of a reset when someone else had access to the account.
+    user.token_version = (user.token_version or 0) + 1
     db.commit()
     return {"status": "changed"}
 
@@ -329,6 +340,7 @@ def confirm_password_reset_token(db: Session, token: str, new_password: str) -> 
         raise invalid
     row.used_at = now
     user.password = hash_password(new_password)
+    user.token_version = (user.token_version or 0) + 1
     revoke_reset_tokens(db, user.id, commit=False)
     db.commit()
     return {"status": "changed"}

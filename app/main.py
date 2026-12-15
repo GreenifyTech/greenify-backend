@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.database import engine, Base
+from app.database import add_missing_columns, engine, Base
 from app.routers import mail_oauth, admin, admin_knowledge, dashboard, ai_doctor, assistant, auth, bouquet, cart, categories, chat, diagnosis, events, orders, products, profile, analytics, notifications, users, seller, reviews, stats, support, shipping, uploads
 import app.models 
 
@@ -14,8 +14,15 @@ import logging
 logger = logging.getLogger("greenify")
 try:
     Base.metadata.create_all(bind=engine)
+    # A deploy that adds a column must not serve a request before the column is
+    # there: the model would select it and every query would fail. The step is
+    # additive and repeatable, so it runs on every start, and a failure here is
+    # logged rather than fatal, the same as a missing table has always been.
+    _added = add_missing_columns()
+    if _added:
+        logger.info("Schema brought up to date: %s", ", ".join(_added))
 except Exception:
-    logger.exception("Database unavailable at startup: tables not created")
+    logger.exception("Database unavailable at startup: schema not brought up to date")
 
 # The schema and the interactive docs describe every route, including the
 # admin ones, to anyone who asks. They stay on in development, where they are

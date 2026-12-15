@@ -31,13 +31,24 @@ app = FastAPI(
 )
 
 # CORS: the deployed frontend comes from FRONTEND_URL, so moving the site to a
-# new origin is an environment change rather than a code change. Localhost stays
-# for development.
-allow_origins = list({
-    settings.frontend_url.rstrip("/"),
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-})
+# new origin is an environment change rather than a code change. One value keeps
+# the single-origin behaviour it always had; several comma-separated values let
+# a second deployment of the same frontend be allowed without touching code.
+# Localhost stays for development.
+DEV_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173")
+
+
+def allowed_origins(frontend_url: str) -> list[str]:
+    """Every origin the API answers, read from the FRONTEND_URL setting."""
+    configured = {
+        origin.strip().rstrip("/")
+        for origin in frontend_url.split(",")
+        if origin.strip()
+    }
+    return sorted(configured | set(DEV_ORIGINS))
+
+
+allow_origins = allowed_origins(settings.frontend_url)
 
 app.add_middleware(
     CORSMiddleware,

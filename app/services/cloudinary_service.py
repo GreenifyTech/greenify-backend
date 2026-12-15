@@ -1,5 +1,5 @@
 import os
-import time
+import uuid
 from typing import Union
 from fastapi import UploadFile
 import cloudinary
@@ -37,6 +37,17 @@ def looks_like_image(data: bytes) -> bool:
 ADMIN_MAX_SIZE = 5 * 1024 * 1024  # 5MB
 USER_MAX_SIZE = 2 * 1024 * 1024   # 2MB
 
+def new_public_id() -> str:
+    """A name nothing else will take.
+
+    This used to be the second the upload happened in, which two uploads in the
+    same second share: Cloudinary overwrites on a repeated public id, so a
+    customer's photo could land on top of a product photo. The id is random now,
+    so no two uploads can name the same file.
+    """
+    return f"greenify-{uuid.uuid4().hex}"
+
+
 def upload_image(file: Union[bytes, UploadFile], is_admin: bool = False) -> dict:
     cloudinary.config(**_credentials())
 
@@ -63,7 +74,7 @@ def upload_image(file: Union[bytes, UploadFile], is_admin: bool = False) -> dict
         allowed_mb = max_size // (1024 * 1024)
         raise ValueError(f"File size exceeds limit of {allowed_mb}MB")
 
-    public_id = f"product_{int(time.time())}"
+    public_id = new_public_id()
 
     try:
         result = cloudinary.uploader.upload(

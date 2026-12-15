@@ -30,6 +30,16 @@ class User(Base):
         nullable=False,
         server_default=text("true"),
     )
+    # The generation of tokens this account accepts. A password reset adds one,
+    # so a token handed out before the reset stops working at its next request
+    # instead of living out its full day. Existing rows start at 0, which is the
+    # generation every token minted before this column carries.
+    token_version = Column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,

@@ -34,9 +34,23 @@ LOGIN_FAILURES_BEFORE_COOLOFF = 5
 LOGIN_COOLOFF_SECONDS = 60
 LOGIN_FAILURE_MEMORY_SECONDS = 900
 
+# The address in front of the @ is the one identity an attempt cannot swap, so
+# the account gets a ceiling of its own. Twenty wrong passwords in fifteen
+# minutes close sign-in for that account for fifteen minutes, whichever address
+# they claim: without this, a script that writes a new X-Forwarded-For on every
+# attempt never meets the per-address rule at all.
+LOGIN_ACCOUNT_MAX_FAILURES = 20
+LOGIN_ACCOUNT_WINDOW_SECONDS = 900
+LOGIN_ACCOUNT_COOLOFF_SECONDS = 900
+
 _login_lock = threading.Lock()
 _login_hits: dict[tuple[str, str], deque] = defaultdict(deque)
 _login_failures: dict[tuple[str, str], list] = {}
+_account_failures: dict[str, list] = {}
+
+
+def _account_key(email: str) -> str:
+    return (email or "").strip().lower()
 
 
 def login_key(request: Request, email: str) -> tuple[str, str]:
@@ -48,9 +62,9 @@ def _last_seen(value) -> float:
 
 
 def _prune_login_state(now: float) -> None:
-    if len(_login_hits) <= 512 and len(_login_failures) <= 512:
+    if len(_login_hits) <= 512 and len(_login_failures) <= 512 and len(_account_failures) <= 512:
         return
-    for table in (_login_hits, _login_failures):
+    for table in (_login_hits, _login_failures, _account_failures):
         for stale in [k for k, v in table.items() if not v or now - _last_seen(v) > LOGIN_FAILURE_MEMORY_SECONDS]:
             del table[stale]
 
@@ -69,8 +83,13 @@ def login_guard(request: Request, email: str) -> None:
     if not settings.rate_limit_enabled:
         return
     key = login_key(request, email)
+    account = _account_key(email)
     now = time.monotonic()
     with _login_lock:
+        if account:
+            blocked = _account_failures.get(account)
+            if blocked and blocked[2] > now:
+                raise _too_many(int(blocked[2] - now) + 1)
         state = _login_failures.get(key)
         if state and state[2] > now:
             raise _too_many(int(state[2] - now) + 1)
@@ -88,6 +107,7 @@ def login_failed(request: Request, email: str) -> None:
     if not settings.rate_limit_enabled:
         return
     key = login_key(request, email)
+    account = _account_key(email)
     now = time.monotonic()
     with _login_lock:
         state = _login_failures.get(key)
@@ -100,6 +120,17 @@ def login_failed(request: Request, email: str) -> None:
             state[0] = 0
         _login_failures[key] = state
 
+        if account:
+            counted = _account_failures.get(account)
+            if counted is None or now - counted[1] > LOGIN_ACCOUNT_WINDOW_SECONDS:
+                counted = [0, now, 0.0]
+            counted[0] += 1
+            counted[1] = now
+            if counted[0] >= LOGIN_ACCOUNT_MAX_FAILURES:
+                counted[2] = now + LOGIN_ACCOUNT_COOLOFF_SECONDS
+                counted[0] = 0
+            _account_failures[account] = counted
+
 
 def login_succeeded(request: Request, email: str) -> None:
     """A right password clears this pair's record."""
@@ -107,6 +138,7 @@ def login_succeeded(request: Request, email: str) -> None:
     with _login_lock:
         _login_failures.pop(key, None)
         _login_hits.pop(key, None)
+        _account_failures.pop(_account_key(email), None)
 
 
 def rate_limit(max_calls: int, per_seconds: int, scope: str = ""):

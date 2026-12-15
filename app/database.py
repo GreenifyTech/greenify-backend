@@ -53,3 +53,63 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+def column_ddl(column, dialect) -> str:
+    """One ADD COLUMN clause, carrying the model's default so old rows get it."""
+    type_sql = column.type.compile(dialect)
+    parts = [f'"{column.name}"', type_sql]
+    default = column.server_default
+    value = getattr(default, "arg", None) if default is not None else None
+    # A server_default arrives as a TextClause (text("0")) or a plain string.
+    if value is not None and hasattr(value, "text"):
+        value = value.text
+    if isinstance(value, str):
+        literal = value.strip()
+        if literal.startswith("'") and literal.endswith("'") and len(literal) > 1:
+            parts.append(f"DEFAULT {literal}")           # already quoted: 'customer'
+        elif literal.upper() in {"TRUE", "FALSE", "NULL"}:
+            parts.append(f"DEFAULT {literal.upper()}")
+        elif literal.replace(".", "", 1).lstrip("-").isdigit():
+            parts.append(f"DEFAULT {literal}")           # a number: 0
+        elif "(" not in literal:
+            parts.append("DEFAULT '" + literal.replace("'", "''") + "'")
+        # An expression such as CURRENT_TIMESTAMP cannot be an ALTER TABLE
+        # default on SQLite, so it is left off; the column starts NULL and the
+        # upgrade notes say so.
+    elif isinstance(value, (int, float)):
+        parts.append(f"DEFAULT {value}")
+    elif not column.nullable:
+        parts.append("DEFAULT NULL")
+    return " ".join(parts)
+
+
+def add_missing_columns(bind=None) -> list[str]:
+    """Add the columns the models have and the database does not.
+
+    create_all builds the tables that are missing and never alters one that is
+    already there, so a database made before a column was added keeps failing on
+    that column. Adding one leaves every existing row alone, takes the model's
+    default, and can run any number of times, which is what makes it safe to do
+    on every start: the code that needs a column never runs against a database
+    that does not have it yet.
+    """
+    from sqlalchemy import inspect, text
+
+    target = bind if bind is not None else engine
+    inspector = inspect(target)
+    existing = set(inspector.get_table_names())
+    added: list[str] = []
+    for table in Base.metadata.sorted_tables:
+        if table.name not in existing:
+            continue
+        present = {column["name"] for column in inspector.get_columns(table.name)}
+        missing = [column for column in table.columns if column.name not in present]
+        if not missing:
+            continue
+        with target.begin() as conn:
+            for column in missing:
+                conn.execute(
+                    text(f'ALTER TABLE "{table.name}" ADD COLUMN {column_ddl(column, target.dialect)}')
+                )
+                added.append(f"{table.name}.{column.name}")
+    return added
